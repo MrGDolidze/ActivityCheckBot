@@ -1,7 +1,7 @@
 const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 
-const TOKEN = 'MTQ5MDQ1NjkzNDg0MTcxNjg1Ng.GvNppe.dSUy7m0I9eAlmjiEdnTYvoAP9NGYLk69liG7c4';
-const GUILD_ID = '1489673554332225596';
+const TOKEN = process.env.DISCORD_TOKEN;
+const GUILD_ID = process.env.GUILD_ID;
 
 const ROLES = [
     'Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin',
@@ -19,7 +19,8 @@ const client = new Client({
         GatewayIntentBits.GuildMembers,
         GatewayIntentBits.GuildPresences,
         GatewayIntentBits.GuildMessages,
-        GatewayIntentBits.MessageContent
+        GatewayIntentBits.MessageContent,
+        GatewayIntentBits.DirectMessages
     ]
 });
 
@@ -93,7 +94,7 @@ client.on('ready', async () => {
     
     const rest = new REST({ version: '10' }).setToken(TOKEN);
     
-    const command = new SlashCommandBuilder()
+    const activityCommand = new SlashCommandBuilder()
         .setName('activitycheck')
         .setDescription('Check active members in a specific role')
         .addStringOption(option =>
@@ -104,9 +105,23 @@ client.on('ready', async () => {
                     ...ROLES.map(role => ({ name: role, value: role }))
                 ));
     
+    const msgCommand = new SlashCommandBuilder()
+        .setName('msg')
+        .setDescription('Send a private message to a user')
+        .addUserOption(option =>
+            option.setName('user')
+                .setDescription('The user to message')
+                .setRequired(true))
+        .addStringOption(option =>
+            option.setName('message')
+                .setDescription('The message to send')
+                .setRequired(true));
+    
     try {
-        await rest.put(Routes.applicationGuildCommands(client.user.id, GUILD_ID), { body: [command.toJSON()] });
-        console.log('Slash command registered');
+        await rest.put(Routes.applicationGuildCommands(client.user.id, GUILD_ID), { 
+            body: [activityCommand.toJSON(), msgCommand.toJSON()] 
+        });
+        console.log('Slash commands registered');
     } catch (error) {
         console.error(error);
     }
@@ -184,120 +199,166 @@ setInterval(() => {
 
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isCommand()) return;
-    if (interaction.commandName !== 'activitycheck') return;
     
-    await interaction.deferReply();
-    
-    const roleName = interaction.options.getString('role');
-    const guild = interaction.guild;
-    
-    const targetRole = guild.roles.cache.find(role => role.name === roleName);
-    if (!targetRole) {
-        return interaction.editReply(`Role "${roleName}" not found.`);
-    }
-    
-    const membersWithRole = targetRole.members.map(member => member);
-    
-    if (membersWithRole.length === 0) {
-        return interaction.editReply(`No members found with the ${roleName} role.`);
-    }
-    
-    const onlineMembers = [];
-    const offlineMembers = [];
-    const idleMembers = [];
-    
-    for (const member of membersWithRole) {
-        const presence = guild.presences.cache.get(member.id);
-        const userData = activityData.get(member.id);
+    if (interaction.commandName === 'activitycheck') {
+        await interaction.deferReply();
         
-        if (!userData) {
-            const lastMsg = lastMessageMap.get(member.id) || null;
-            updateUserActivity(member.user, presence, lastMsg);
+        const roleName = interaction.options.getString('role');
+        const guild = interaction.guild;
+        
+        const targetRole = guild.roles.cache.find(role => role.name === roleName);
+        if (!targetRole) {
+            return interaction.editReply(`Role "${roleName}" not found.`);
         }
         
-        const currentData = activityData.get(member.id) || { 
-            status: 'Unknown', 
-            lastActiveHours: 'Unknown', 
-            lastMsgHours: 'Unknown',
-            lastActive: Date.now()
-        };
+        const membersWithRole = targetRole.members.map(member => member);
         
-        let statusIcon = '⚫';
-        let category = 'offline';
+        if (membersWithRole.length === 0) {
+            return interaction.editReply(`No members found with the ${roleName} role.`);
+        }
         
-        if (presence) {
-            if (presence.status === 'online') {
-                statusIcon = '🟢';
-                category = 'online';
-            } else if (presence.status === 'idle') {
-                statusIcon = '🌙';
-                category = 'idle';
-            } else if (presence.status === 'dnd') {
-                statusIcon = '🔴';
-                category = 'online';
-            } else if (presence.status === 'offline') {
-                statusIcon = '⚫';
-                category = 'offline';
+        const onlineMembers = [];
+        const offlineMembers = [];
+        const idleMembers = [];
+        
+        for (const member of membersWithRole) {
+            const presence = guild.presences.cache.get(member.id);
+            const userData = activityData.get(member.id);
+            
+            if (!userData) {
+                const lastMsg = lastMessageMap.get(member.id) || null;
+                updateUserActivity(member.user, presence, lastMsg);
+            }
+            
+            const currentData = activityData.get(member.id) || { 
+                status: 'Unknown', 
+                lastActiveHours: 'Unknown', 
+                lastMsgHours: 'Unknown',
+                lastActive: Date.now()
+            };
+            
+            let statusIcon = '⚫';
+            let category = 'offline';
+            
+            if (presence) {
+                if (presence.status === 'online') {
+                    statusIcon = '🟢';
+                    category = 'online';
+                } else if (presence.status === 'idle') {
+                    statusIcon = '🌙';
+                    category = 'idle';
+                } else if (presence.status === 'dnd') {
+                    statusIcon = '🔴';
+                    category = 'online';
+                } else if (presence.status === 'offline') {
+                    statusIcon = '⚫';
+                    category = 'offline';
+                }
+            }
+            
+            let activityText = currentData.status;
+            if (activityText === 'Active') activityText = '🟢 Online';
+            
+            const memberInfo = {
+                name: member.user.username,
+                status: `${statusIcon} ${activityText}`,
+                lastSeen: currentData.lastActiveHours,
+                lastMessage: currentData.lastMsgHours,
+                category: category,
+                id: member.id
+            };
+            
+            if (category === 'online') {
+                onlineMembers.push(memberInfo);
+            } else if (category === 'idle') {
+                idleMembers.push(memberInfo);
+            } else {
+                offlineMembers.push(memberInfo);
             }
         }
         
-        let activityText = currentData.status;
-        if (activityText === 'Active') activityText = '🟢 Online';
+        const embed = new EmbedBuilder()
+            .setColor(0x0099FF)
+            .setTitle(`📊 Activity Check: ${roleName}`)
+            .setDescription(`${membersWithRole.length} total members with this role`)
+            .setTimestamp()
+            .setFooter({ text: `Requested by ${interaction.user.username}` });
         
-        const memberInfo = {
-            name: member.user.username,
-            status: `${statusIcon} ${activityText}`,
-            lastSeen: currentData.lastActiveHours,
-            lastMessage: currentData.lastMsgHours,
-            category: category,
-            id: member.id
-        };
-        
-        if (category === 'online') {
-            onlineMembers.push(memberInfo);
-        } else if (category === 'idle') {
-            idleMembers.push(memberInfo);
+        let onlineList = '';
+        if (onlineMembers.length > 0) {
+            onlineList = onlineMembers.slice(0, 20).map(m => `**${m.name}** - ${m.status}\n└ Last msg: ${m.lastMessage} | Last seen: ${m.lastSeen}`).join('\n');
+            if (onlineMembers.length > 20) onlineList += `\n*...and ${onlineMembers.length - 20} more*`;
         } else {
-            offlineMembers.push(memberInfo);
+            onlineList = 'No online members';
+        }
+        
+        let idleList = '';
+        if (idleMembers.length > 0) {
+            idleList = idleMembers.slice(0, 10).map(m => `**${m.name}** - ${m.status}\n└ Last msg: ${m.lastMessage} | Last seen: ${m.lastSeen}`).join('\n');
+            if (idleMembers.length > 10) idleList += `\n*...and ${idleMembers.length - 10} more*`;
+        } else {
+            idleList = 'No idle members';
+        }
+        
+        let offlineList = '';
+        if (offlineMembers.length > 0) {
+            offlineList = offlineMembers.slice(0, 10).map(m => `**${m.name}** - ${m.status}\n└ Last message: ${m.lastMessage}`).join('\n');
+            if (offlineMembers.length > 10) offlineList += `\n*...and ${offlineMembers.length - 10} more*`;
+        } else {
+            offlineList = 'No offline members';
+        }
+        
+        embed.addFields(
+            { name: `🟢 Online & Active (${onlineMembers.length})`, value: onlineList, inline: false },
+            { name: `🌙 Idle/Away (${idleMembers.length})`, value: idleList, inline: false },
+            { name: `⚫ Offline (${offlineMembers.length})`, value: offlineList, inline: false }
+        );
+        
+        await interaction.editReply({ embeds: [embed] });
+    }
+    
+    if (interaction.commandName === 'msg') {
+        const targetUser = interaction.options.getUser('user');
+        const messageContent = interaction.options.getString('message');
+        const sender = interaction.user;
+        
+        if (targetUser.bot) {
+            return interaction.reply({ content: 'You cannot message a bot.', ephemeral: true });
+        }
+        
+        if (targetUser.id === client.user.id) {
+            return interaction.reply({ content: 'You cannot message me with this command.', ephemeral: true });
+        }
+        
+        try {
+            const dmChannel = await targetUser.createDM();
+            const sentMessage = await dmChannel.send({
+                content: `📨 **Message from ${sender.username}** (${sender.id})\n\n${messageContent}`
+            });
+            
+            await interaction.reply({
+                content: `✅ Message sent to **${targetUser.username}**\n📝 Content: "${messageContent}"`,
+                ephemeral: true
+            });
+            
+            console.log(`[MSG] ${sender.username} -> ${targetUser.username}: ${messageContent}`);
+            
+        } catch (error) {
+            console.error(error);
+            
+            if (error.code === 50007) {
+                await interaction.reply({
+                    content: `❌ Cannot send message to **${targetUser.username}**. They have DMs disabled or are not accepting messages from strangers.`,
+                    ephemeral: true
+                });
+            } else {
+                await interaction.reply({
+                    content: `❌ Failed to send message. Error: ${error.message}`,
+                    ephemeral: true
+                });
+            }
         }
     }
-    
-    const embed = new EmbedBuilder()
-        .setColor(0x0099FF)
-        .setTitle(`📊 Activity Check: ${roleName}`)
-        .setDescription(`${membersWithRole.length} total members with this role`)
-        .setTimestamp()
-        .setFooter({ text: `Requested by ${interaction.user.username}` });
-    
-    let onlineList = '';
-    if (onlineMembers.length > 0) {
-        onlineList = onlineMembers.slice(0, 20).map(m => `**${m.name}** - ${m.status}\n└ Last msg: ${m.lastMessage} | Last seen: ${m.lastSeen}`).join('\n');
-        if (onlineMembers.length > 20) onlineList += `\n*...and ${onlineMembers.length - 20} more*`;
-    } else {
-        onlineList = 'No online members';
-    }
-    
-    let idleList = '';
-    if (idleMembers.length > 0) {
-        idleList = idleMembers.slice(0, 10).map(m => `**${m.name}** - ${m.status}\n└ Last msg: ${m.lastMessage} | Last seen: ${m.lastSeen}`).join('\n');
-        if (idleMembers.length > 10) idleList += `\n*...and ${idleMembers.length - 10} more*`;
-    }
-    
-    let offlineList = '';
-    if (offlineMembers.length > 0) {
-        offlineList = offlineMembers.slice(0, 10).map(m => `**${m.name}** - ${m.status}\n└ Last message: ${m.lastMessage}`).join('\n');
-        if (offlineMembers.length > 10) offlineList += `\n*...and ${offlineMembers.length - 10} more*`;
-    } else {
-        offlineList = 'No offline members';
-    }
-    
-    embed.addFields(
-        { name: `🟢 Online & Active (${onlineMembers.length})`, value: onlineList, inline: false },
-        { name: `🌙 Idle/Away (${idleMembers.length})`, value: idleList, inline: false },
-        { name: `⚫ Offline (${offlineMembers.length})`, value: offlineList, inline: false }
-    );
-    
-    await interaction.editReply({ embeds: [embed] });
 });
 
 client.login(TOKEN);
