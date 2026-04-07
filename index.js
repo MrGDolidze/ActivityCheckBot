@@ -317,7 +317,7 @@ client.on('interactionCreate', async (interaction) => {
         await interaction.editReply({ embeds: [embed] });
     }
     
-    if (interaction.commandName === 'msg') {
+if (interaction.commandName === 'msg') {
         const targetUser = interaction.options.getUser('user');
         const messageContent = interaction.options.getString('message');
         const sender = interaction.user;
@@ -330,34 +330,18 @@ client.on('interactionCreate', async (interaction) => {
             return interaction.reply({ content: 'You cannot message me with this command.', ephemeral: true });
         }
         
-        try {
-            const dmChannel = await targetUser.createDM();
-            const sentMessage = await dmChannel.send({
-                content: `📨 **Message from ${sender.username}** (${sender.id})\n\n${messageContent}`
-            });
-            
-            await interaction.reply({
-                content: `✅ Message sent to **${targetUser.username}**\n📝 Content: "${messageContent}"`,
-                ephemeral: true
-            });
-            
-            console.log(`[MSG] ${sender.username} -> ${targetUser.username}: ${messageContent}`);
-            
-        } catch (error) {
-            console.error(error);
-            
-            if (error.code === 50007) {
-                await interaction.reply({
-                    content: `❌ Cannot send message to **${targetUser.username}**. They have DMs disabled or are not accepting messages from strangers.`,
-                    ephemeral: true
-                });
-            } else {
-                await interaction.reply({
-                    content: `❌ Failed to send message. Error: ${error.message}`,
-                    ephemeral: true
-                });
-            }
-        }
+        const channel = interaction.channel;
+        
+        await channel.send({
+            content: `📨 **${sender.username}** -> **${targetUser.username}**: ${messageContent}`
+        });
+        
+        await interaction.reply({
+            content: `✅ Message sent to **${targetUser.username}** in this chat.`,
+            ephemeral: true
+        });
+        
+        console.log(`[MSG] ${sender.username} -> ${targetUser.username} in #${channel.name}: ${messageContent}`);
     }
 });
 
