@@ -10,8 +10,22 @@ const ROLES = [
     'Co Owner', 'Owner'
 ];
 
+const BAD_WORDS = [
+    'damn', 'hell', 'crap', 'piss', 'screw', 'suck', 'jerk', 'idiot', 'stupid', 'dumb', 'moron', 'trash', 'garbage', 'loser', 'shut up', 'freak', 'weirdo', 'nuts', 'psycho', 'bastard', 'ass', 'asshole', 'bullshit', 'bullshitters', 'craphead', 'dipshit', 'douche', 'douchebag', 'jackass', 'prick', 'scumbag', 'shit', 'shitty', 'shithead', 'piss off', 'pissed', 'freaking', 'frigging', 'goddamn', 'son of a bitch', 'bitch', 'bitchy', 'arse', 'bugger', 'bollocks', 'wanker', 'bloody hell', 'git', 'tosser', 'knob', 'knobhead', 'twat', 'numbnuts', 'nitwit', 'dimwit', 'screw you', 'screw off', 'pisshead', 'crapface', 'dirtbag', 'slimeball', 'tool', 'clown', 'airhead', 'blockhead', 'bonehead', 'meathead', 'loudmouth', 'bigmouth', 'smartass', 'wiseass', 'pain in the ass', 'hardass', 'kiss-ass', 'brown-noser', 'jerkface', 'suck-up', 'deadbeat', 'lowlife', 'cheapskate', 'tightwad', 'freeloader', 'backstabber', 'two-faced', 'fake', 'phony', 'scum', 'garbage person', 'arsehole', 'asshat', 'asswipe', 'ballbuster', 'barf', 'beefhead', 'big jerk', 'birdbrain', 'bozo', 'brat', 'bum', 'butt', 'butthead', 'buttkisser', 'chump', 'creep', 'creepo', 'crud', 'crumb', 'dork', 'doofus', 'dufus', 'dingbat', 'dingus', 'dirtball', 'dodo', 'donkey', 'dope', 'drip', 'dunce', 'fathead', 'flake', 'fool', 'foolface', 'freakshow', 'garbage brain', 'gasbag', 'goof', 'goofball', 'goon', 'grouch', 'halfwit', 'hardhead', 'has-been', 'hater', 'hillbilly', 'hog', 'hooligan', 'hothead', 'idiotface', 'ignoramus', 'imbecile', 'jackwagon', 'joker', 'klutz', 'lamebrain', 'louse', 'lunatic', 'meatball', 'misfit', 'moocher', 'mouth-breather', 'numbskull', 'oddball', 'oaf', 'pain', 'peabrain', 'pest', 'pig', 'pinhead', 'poor excuse', 'rat', 'reject', 'rotten', 'savage', 'scatterbrain', 'screwball', 'scuzz', 'selfish jerk', 'simpleton', 'skunk', 'slob', 'slug', 'snake', 'snob', 'snoop', 'spineless', 'spoiled brat', 'square', 'stink', 'stiff', 'sucker', 'swine', 'twerp', 'twit', 'weasel', 'whiner', 'windbag', 'wiseguy', 'zero', 'zombie', 'numbwit', 'flunky', 'yes-man', 'copycat', 'loud jerk', 'trashbag', 'low-class', 'scoundrel', 'villain', 'troublemaker', 'miscreant', 'knucklehead', 'bonebrain', 'chucklehead', 'dipstick', 'dumbbell', 'featherbrain', 'goofus', 'nincompoop', 'pillock', 'berk', 'muppet', 'plonker', 'prat', 'sod', 'sod-off', 'gitface', 'numpty', 'daftie', 'eejit', 'gobshite', 'gormless', 'tosspot', 'wazzock', 'smp'
+];
+
+const DISCORD_INVITE_PATTERNS = [
+    /discord\.gg\/\S+/gi,
+    /discord\.com\/invite\/\S+/gi,
+    /discordapp\.com\/invite\/\S+/gi,
+    /dsc\.gg\/\S+/gi,
+    /discord\.me\/\S+/gi
+];
+
 let activityData = new Map();
 let lastMessageMap = new Map();
+let warningCount = new Map();
+let inactiveNotified = new Map();
 
 const client = new Client({
     intents: [
@@ -23,6 +37,44 @@ const client = new Client({
         GatewayIntentBits.DirectMessages
     ]
 });
+
+function isExemptRole(member) {
+    const exemptRoles = ['Manager', 'Senior Manager', 'Co Owner', 'Owner'];
+    return member.roles.cache.some(role => exemptRoles.includes(role.name));
+}
+
+function containsBadWord(message) {
+    const lowerMsg = message.toLowerCase();
+    for (const word of BAD_WORDS) {
+        if (lowerMsg.includes(word)) {
+            return word;
+        }
+    }
+    return null;
+}
+
+function containsInviteLink(message) {
+    for (const pattern of DISCORD_INVITE_PATTERNS) {
+        if (pattern.test(message)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function containsAtEveryone(message) {
+    return message.includes('@everyone') || message.includes('@here');
+}
+
+async function applyTimeout(member, reason, durationMinutes = 5) {
+    try {
+        await member.timeout(durationMinutes * 60 * 1000, reason);
+        return true;
+    } catch (error) {
+        console.error(`Failed to timeout ${member.user.username}:`, error);
+        return false;
+    }
+}
 
 function updateUserActivity(user, presence, lastMessageTime = null) {
     const now = Date.now();
@@ -39,7 +91,6 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
         const isOnline = presence.status === 'online';
         const isIdle = presence.status === 'idle';
         const isDnd = presence.status === 'dnd';
-        const isOffline = presence.status === 'offline';
         
         const hasVoiceActivity = presence.clientStatus && Object.keys(presence.clientStatus).length > 0;
         const hasCustomStatus = presence.activities.some(a => a.type === 4);
@@ -58,7 +109,7 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
             if (hasVoiceActivity) status = '🎤 In Voice';
             if (isDnd) status = '🔴 Do Not Disturb';
             if (isIdle) status = '🌙 Idle';
-        } else if (isOffline) {
+        } else {
             status = '⚫ Offline';
         }
     }
@@ -107,7 +158,7 @@ client.on('ready', async () => {
     
     const msgCommand = new SlashCommandBuilder()
         .setName('msg')
-        .setDescription('Send a private message to a user')
+        .setDescription('Send a message to a user in chat')
         .addUserOption(option =>
             option.setName('user')
                 .setDescription('The user to message')
@@ -161,12 +212,77 @@ client.on('messageCreate', async (message) => {
     const guild = client.guilds.cache.get(GUILD_ID);
     if (!guild) return;
     
+    const member = guild.members.cache.get(message.author.id);
+    if (!member) return;
+    
     lastMessageMap.set(message.author.id, message.createdTimestamp);
     
-    const member = guild.members.cache.get(message.author.id);
-    if (member) {
-        const presence = guild.presences.cache.get(message.author.id);
-        updateUserActivity(message.author, presence, message.createdTimestamp);
+    const presence = guild.presences.cache.get(message.author.id);
+    updateUserActivity(message.author, presence, message.createdTimestamp);
+    
+    if (isExemptRole(member)) return;
+    
+    let violation = null;
+    let violationType = '';
+    let foundWord = null;
+    
+    if (containsAtEveryone(message.content)) {
+        violation = '@everyone or @here mention';
+        violationType = 'mention';
+    } else if (containsInviteLink(message.content)) {
+        violation = 'Discord invite link';
+        violationType = 'invite';
+    } else {
+        foundWord = containsBadWord(message.content);
+        if (foundWord) {
+            violation = `bad word: "${foundWord}"`;
+            violationType = 'badword';
+        }
+    }
+    
+    if (violation) {
+        await message.delete();
+        
+        const warns = warningCount.get(message.author.id) || 0;
+        const newWarns = warns + 1;
+        warningCount.set(message.author.id, newWarns);
+        
+        let timeoutMinutes = 0;
+        let warningMessage = '';
+        
+        if (newWarns === 1) {
+            timeoutMinutes = 5;
+            warningMessage = `⚠️ **Warning 1/3** - ${message.author}, you used ${violation}. Timeout for 5 minutes. Next violation = 10 minutes.`;
+        } else if (newWarns === 2) {
+            timeoutMinutes = 10;
+            warningMessage = `⚠️ **Warning 2/3** - ${message.author}, you used ${violation} again. Timeout for 10 minutes. Next violation = permanent timeout until staff reviews.`;
+        } else if (newWarns >= 3) {
+            timeoutMinutes = 60;
+            warningMessage = `🚫 **Final Warning** - ${message.author}, you have been timed out for 1 hour for repeated violations. Contact staff if this was a mistake.`;
+        }
+        
+        await message.channel.send(warningMessage);
+        
+        await applyTimeout(member, `Auto-mod: ${violation} (Warning ${newWarns}/3)`, timeoutMinutes);
+        
+        const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
+        if (logChannel && logChannel.isTextBased()) {
+            logChannel.send({
+                embeds: [new EmbedBuilder()
+                    .setColor(0xFF0000)
+                    .setTitle('Auto-Mod Action')
+                    .addFields(
+                        { name: 'User', value: `${message.author.tag} (${message.author.id})`, inline: true },
+                        { name: 'Violation', value: violation, inline: true },
+                        { name: 'Warning', value: `${newWarns}/3`, inline: true },
+                        { name: 'Timeout', value: `${timeoutMinutes} minutes`, inline: true },
+                        { name: 'Message Content', value: message.content.substring(0, 500), inline: false }
+                    )
+                    .setTimestamp()]
+            });
+        }
+        
+        console.log(`[AUTO-MOD] ${message.author.tag} - ${violation} - Warning ${newWarns}/3 - Timeout ${timeoutMinutes}m`);
     }
 });
 
@@ -196,6 +312,48 @@ setInterval(() => {
         });
     }
 }, 60000);
+
+setInterval(async () => {
+    const guild = client.guilds.cache.get(GUILD_ID);
+    if (!guild) return;
+    
+    const staffRoles = ['Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin', 'Jr Developer', 'Developer', 'Sr Developer', 'Co Manager', 'Manager', 'Senior Manager', 'Co Owner', 'Owner'];
+    
+    for (const member of guild.members.cache.values()) {
+        const hasStaffRole = member.roles.cache.some(role => staffRoles.includes(role.name));
+        if (!hasStaffRole) continue;
+        if (isExemptRole(member)) continue;
+        
+        const lastMsg = lastMessageMap.get(member.id);
+        if (!lastMsg) continue;
+        
+        const daysInactive = (Date.now() - lastMsg) / (1000 * 60 * 60 * 24);
+        
+        if (daysInactive >= 7 && !inactiveNotified.get(member.id)) {
+            try {
+                await member.send(`📬 **Activity Reminder**\n\nHey ${member.user.username}, you haven't been active in the server for ${Math.floor(daysInactive)} days.\n\nEverything okay? We miss seeing you around! If you need a break or something's wrong, just let the team know.\n\n- Server Staff`);
+                
+                inactiveNotified.set(member.id, true);
+                console.log(`[INACTIVE] Notified ${member.user.username} (${Math.floor(daysInactive)} days inactive)`);
+                
+                const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
+                if (logChannel && logChannel.isTextBased()) {
+                    logChannel.send(`📬 Notified **${member.user.tag}** about inactivity (${Math.floor(daysInactive)} days)`);
+                }
+            } catch (error) {
+                console.log(`Could not DM ${member.user.username}: ${error.code}`);
+            }
+        }
+        
+        if (daysInactive >= 14 && inactiveNotified.get(member.id) === true) {
+            const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
+            if (logChannel && logChannel.isTextBased()) {
+                logChannel.send(`⚠️ **${member.user.tag}** has been inactive for ${Math.floor(daysInactive)} days and was already notified once. Consider checking in with them.`);
+            }
+            inactiveNotified.set(member.id, 'escalated');
+        }
+    }
+}, 24 * 60 * 60 * 1000);
 
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isCommand()) return;
@@ -317,7 +475,7 @@ client.on('interactionCreate', async (interaction) => {
         await interaction.editReply({ embeds: [embed] });
     }
     
-if (interaction.commandName === 'msg') {
+    if (interaction.commandName === 'msg') {
         const targetUser = interaction.options.getUser('user');
         const messageContent = interaction.options.getString('message');
         const sender = interaction.user;
