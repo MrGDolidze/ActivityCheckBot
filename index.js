@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
@@ -9,6 +9,10 @@ const ROLES = [
     'Co Manager', 'Manager', 'Senior Manager',
     'Co Owner', 'Owner'
 ];
+
+// Helper roles
+const HELPER_ROLE = 'Helper';
+const SR_HELPER_ROLE = 'Sr Helper';
 
 // Words that are allowed as substrings (won't trigger filter)
 const ALLOWED_SUBSTRINGS = ['hello', 'hellos', 'helloo', 'hellooo', 'shell', 'hellfire', 'hellhound'];
@@ -74,6 +78,12 @@ function isExemptRole(member) {
     return member.roles.cache.some(role => exemptRoles.includes(role.name));
 }
 
+function isHelperRole(member) {
+    return member.roles.cache.some(role => 
+        role.name === HELPER_ROLE || role.name === SR_HELPER_ROLE
+    );
+}
+
 // Check if a word is allowed despite being in the bad words list
 function isAllowedWord(word) {
     return ALLOWED_BAD_WORDS.includes(word.toLowerCase());
@@ -82,14 +92,11 @@ function isAllowedWord(word) {
 // Check if a message contains a word that's a substring of an allowed word
 function isAllowedSubstring(message, word) {
     const lowerMsg = message.toLowerCase();
-    // If the bad word is "hell", check if it's part of "hello" but not standing alone
     if (word === 'hell') {
-        // Check if "hell" is a whole word in the message (with boundaries)
         const hellPattern = /\bhell\b/i;
         if (hellPattern.test(message)) {
-            return false; // "hell" as a standalone word is NOT allowed
+            return false;
         }
-        // If "hell" appears but not as a whole word (like in "hello"), it's allowed
         return true;
     }
     return false;
@@ -99,22 +106,18 @@ function containsBadWord(message) {
     const words = message.toLowerCase().split(/\s+/);
     
     for (const word of words) {
-        // Clean the word of punctuation
         const cleanWord = word.replace(/[^\w]/g, '');
         
-        // Check if this exact word is in the bad words list (case insensitive)
         for (const badWord of BAD_WORDS) {
             if (cleanWord === badWord.toLowerCase()) {
-                // Check if this word is explicitly allowed
                 if (isAllowedWord(badWord)) {
-                    return null; // "hell" is allowed
+                    return null;
                 }
                 return badWord;
             }
         }
     }
     
-    // Also check for multi-word phrases
     for (const badWord of BAD_WORDS) {
         if (badWord.includes(' ')) {
             const pattern = new RegExp(`\\b${badWord.replace(/ /g, '\\s+')}\\b`, 'i');
@@ -145,10 +148,25 @@ function containsAtEveryone(message) {
 
 async function applyTimeout(member, reason, durationMinutes = 5) {
     try {
-        await member.timeout(durationMinutes * 60 * 1000, reason);
+        if (!member.guild.members.me.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+            console.error(`Bot lacks ModerateMembers permission in ${member.guild.name}`);
+            return false;
+        }
+        
+        if (!member.moderatable) {
+            console.error(`Cannot timeout ${member.user.username}: Role hierarchy issue or insufficient permissions`);
+            return false;
+        }
+        
+        const timeoutDuration = durationMinutes * 60 * 1000;
+        await member.timeout(timeoutDuration, reason);
+        console.log(`✅ Successfully timed out ${member.user.username} for ${durationMinutes} minutes. Reason: ${reason}`);
         return true;
     } catch (error) {
-        console.error(`Failed to timeout ${member.user.username}:`, error);
+        console.error(`❌ Failed to timeout ${member.user.username}:`, error.message);
+        if (error.code === 50013) {
+            console.error('Missing permissions: Bot needs "Timeout Members" permission');
+        }
         return false;
     }
 }
@@ -158,10 +176,14 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
     let status = 'Inactive';
     let lastActive = activityData.get(user.id)?.lastActive || now;
     let lastMsg = activityData.get(user.id)?.lastMessage || null;
+    let messageCount = activityData.get(user.id)?.messageCount || 0;
+    let lastMessageContent = activityData.get(user.id)?.lastMessageContent || null;
+    let lastMessageChannel = activityData.get(user.id)?.lastMessageChannel || null;
     
     if (lastMessageTime) {
         lastMsg = lastMessageTime;
         if (lastMsg > lastActive) lastActive = lastMsg;
+        messageCount++;
     }
     
     if (presence) {
@@ -194,16 +216,35 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
     let lastActiveHours = 'N/A';
     if (lastActive) {
         const hoursSince = Math.floor((now - lastActive) / 3600000);
-        lastActiveHours = `${hoursSince}h ago`;
-        if (hoursSince < 1) lastActiveHours = 'Just now';
-        if (hoursSince === 0) lastActiveHours = 'Less than 1h ago';
+        const minutesSince = Math.floor((now - lastActive) / 60000);
+        
+        if (minutesSince < 1) {
+            lastActiveHours = 'Just now';
+        } else if (minutesSince < 60) {
+            lastActiveHours = `${minutesSince}m ago`;
+        } else if (hoursSince < 24) {
+            lastActiveHours = `${hoursSince}h ago`;
+        } else {
+            const daysSince = Math.floor(hoursSince / 24);
+            lastActiveHours = `${daysSince}d ago`;
+        }
     }
     
     let lastMsgHours = 'No messages';
     if (lastMsg) {
+        const msgMinutesSince = Math.floor((now - lastMsg) / 60000);
         const msgHoursSince = Math.floor((now - lastMsg) / 3600000);
-        lastMsgHours = `${msgHoursSince}h ago`;
-        if (msgHoursSince < 1) lastMsgHours = 'Just now';
+        
+        if (msgMinutesSince < 1) {
+            lastMsgHours = 'Just now';
+        } else if (msgMinutesSince < 60) {
+            lastMsgHours = `${msgMinutesSince}m ago`;
+        } else if (msgHoursSince < 24) {
+            lastMsgHours = `${msgHoursSince}h ago`;
+        } else {
+            const msgDaysSince = Math.floor(msgHoursSince / 24);
+            lastMsgHours = `${msgDaysSince}d ago`;
+        }
     }
     
     activityData.set(user.id, {
@@ -213,7 +254,10 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
         status: status,
         lastActiveHours: lastActiveHours,
         lastMsgHours: lastMsgHours,
-        userId: user.id
+        userId: user.id,
+        messageCount: messageCount,
+        lastMessageContent: lastMessageContent,
+        lastMessageChannel: lastMessageChannel
     });
 }
 
@@ -230,7 +274,9 @@ client.on('ready', async () => {
                 .setDescription('The role to check')
                 .setRequired(true)
                 .addChoices(
-                    ...ROLES.map(role => ({ name: role, value: role }))
+                    ...ROLES.map(role => ({ name: role, value: role })),
+                    { name: 'Helper', value: 'Helper' },
+                    { name: 'Sr Helper', value: 'Sr Helper' }
                 ));
     
     const msgCommand = new SlashCommandBuilder()
@@ -265,18 +311,30 @@ client.on('ready', async () => {
                 try {
                     const messages = await channel.messages.fetch({ limit: 100 });
                     messages.forEach(msg => {
-                        if (!lastMessageMap.has(msg.author.id) || msg.createdTimestamp > lastMessageMap.get(msg.author.id)) {
-                            lastMessageMap.set(msg.author.id, msg.createdTimestamp);
+                        if (!msg.author.bot) {
+                            const existingTimestamp = lastMessageMap.get(msg.author.id);
+                            if (!existingTimestamp || msg.createdTimestamp > existingTimestamp) {
+                                lastMessageMap.set(msg.author.id, msg.createdTimestamp);
+                                
+                                const userData = activityData.get(msg.author.id) || {};
+                                userData.lastMessageContent = msg.content.substring(0, 100);
+                                userData.lastMessageChannel = channel.name;
+                                activityData.set(msg.author.id, userData);
+                            }
                         }
                     });
-                } catch (error) {}
+                } catch (error) {
+                    console.error(`Could not fetch messages from ${channel.name}:`, error.message);
+                }
             }
         }
         
         guild.members.cache.forEach(member => {
-            const lastMsg = lastMessageMap.get(member.id) || null;
-            const presence = guild.presences.cache.get(member.id);
-            updateUserActivity(member.user, presence, lastMsg);
+            if (!member.user.bot) {
+                const lastMsg = lastMessageMap.get(member.id) || null;
+                const presence = guild.presences.cache.get(member.id);
+                updateUserActivity(member.user, presence, lastMsg);
+            }
         });
         
         console.log('Initial activity data loaded');
@@ -294,10 +352,18 @@ client.on('messageCreate', async (message) => {
     
     lastMessageMap.set(message.author.id, message.createdTimestamp);
     
+    const userData = activityData.get(message.author.id) || {};
+    userData.lastMessageContent = message.content.substring(0, 100);
+    userData.lastMessageChannel = message.channel.name;
+    activityData.set(message.author.id, userData);
+    
     const presence = guild.presences.cache.get(message.author.id);
     updateUserActivity(message.author, presence, message.createdTimestamp);
     
-    if (isExemptRole(member)) return;
+    const isHelper = isHelperRole(member);
+    const isExempt = isExemptRole(member);
+    
+    if (isExempt) return;
     
     let violation = null;
     let violationType = '';
@@ -311,14 +377,14 @@ client.on('messageCreate', async (message) => {
         violationType = 'invite';
     } else {
         foundWord = containsBadWord(message.content);
-        if (foundWord) {
+        if (foundWord && !isHelper) {
             violation = `bad word: "${foundWord}"`;
             violationType = 'badword';
         }
     }
     
     if (violation) {
-        await message.delete();
+        await message.delete().catch(err => console.error('Failed to delete message:', err.message));
         
         const warns = warningCount.get(message.author.id) || 0;
         const newWarns = warns + 1;
@@ -340,37 +406,44 @@ client.on('messageCreate', async (message) => {
         
         await message.channel.send(warningMessage);
         
-        await applyTimeout(member, `Auto-mod: ${violation} (Warning ${newWarns}/3)`, timeoutMinutes);
+        const timeoutSuccess = await applyTimeout(member, `Auto-mod: ${violation} (Warning ${newWarns}/3)`, timeoutMinutes);
+        
+        if (!timeoutSuccess) {
+            await message.channel.send(`⚠️ Failed to timeout ${message.author}. Please check bot permissions.`);
+        }
         
         const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
         if (logChannel && logChannel.isTextBased()) {
-            logChannel.send({
-                embeds: [new EmbedBuilder()
-                    .setColor(0xFF0000)
-                    .setTitle('Auto-Mod Action')
-                    .addFields(
-                        { name: 'User', value: `${message.author.tag} (${message.author.id})`, inline: true },
-                        { name: 'Violation', value: violation, inline: true },
-                        { name: 'Warning', value: `${newWarns}/3`, inline: true },
-                        { name: 'Timeout', value: `${timeoutMinutes} minutes`, inline: true },
-                        { name: 'Message Content', value: message.content.substring(0, 500), inline: false }
-                    )
-                    .setTimestamp()]
-            });
+            const embed = new EmbedBuilder()
+                .setColor(0xFF0000)
+                .setTitle('Auto-Mod Action')
+                .addFields(
+                    { name: 'User', value: `${message.author.tag} (${message.author.id})`, inline: true },
+                    { name: 'Violation', value: violation, inline: true },
+                    { name: 'Warning', value: `${newWarns}/3`, inline: true },
+                    { name: 'Timeout', value: timeoutSuccess ? `${timeoutMinutes} minutes` : '❌ Failed', inline: true },
+                    { name: 'Channel', value: `${message.channel.name}`, inline: true },
+                    { name: 'Message Content', value: message.content.substring(0, 500) || '[No content]', inline: false }
+                )
+                .setTimestamp();
+            
+            await logChannel.send({ embeds: [embed] });
         }
         
-        console.log(`[AUTO-MOD] ${message.author.tag} - ${violation} - Warning ${newWarns}/3 - Timeout ${timeoutMinutes}m`);
+        console.log(`[AUTO-MOD] ${message.author.tag} - ${violation} - Warning ${newWarns}/3 - Timeout ${timeoutSuccess ? timeoutMinutes + 'm' : 'FAILED'}`);
     }
 });
 
 client.on('presenceUpdate', (oldPresence, newPresence) => {
-    if (newPresence.user) {
+    if (newPresence && newPresence.user && !newPresence.user.bot) {
         const lastMsg = lastMessageMap.get(newPresence.user.id) || null;
         updateUserActivity(newPresence.user, newPresence, lastMsg);
     }
 });
 
 client.on('userUpdate', (oldUser, newUser) => {
+    if (newUser.bot) return;
+    
     const guild = client.guilds.cache.get(GUILD_ID);
     if (guild) {
         const presence = guild.presences.cache.get(newUser.id);
@@ -383,9 +456,11 @@ setInterval(() => {
     const guild = client.guilds.cache.get(GUILD_ID);
     if (guild) {
         guild.members.cache.forEach(member => {
-            const presence = guild.presences.cache.get(member.id);
-            const lastMsg = lastMessageMap.get(member.id) || null;
-            updateUserActivity(member.user, presence, lastMsg);
+            if (!member.user.bot) {
+                const presence = guild.presences.cache.get(member.id);
+                const lastMsg = lastMessageMap.get(member.id) || null;
+                updateUserActivity(member.user, presence, lastMsg);
+            }
         });
     }
 }, 60000);
@@ -394,9 +469,11 @@ setInterval(async () => {
     const guild = client.guilds.cache.get(GUILD_ID);
     if (!guild) return;
     
-    const staffRoles = ['Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin', 'Jr Developer', 'Developer', 'Sr Developer', 'Co Manager', 'Manager', 'Senior Manager', 'Co Owner', 'Owner'];
+    const staffRoles = ['Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin', 'Jr Developer', 'Developer', 'Sr Developer', 'Co Manager', 'Manager', 'Senior Manager', 'Co Owner', 'Owner', 'Helper', 'Sr Helper'];
     
     for (const member of guild.members.cache.values()) {
+        if (member.user.bot) continue;
+        
         const hasStaffRole = member.roles.cache.some(role => staffRoles.includes(role.name));
         if (!hasStaffRole) continue;
         if (isExemptRole(member)) continue;
@@ -415,7 +492,7 @@ setInterval(async () => {
                 
                 const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
                 if (logChannel && logChannel.isTextBased()) {
-                    logChannel.send(`📬 Notified **${member.user.tag}** about inactivity (${Math.floor(daysInactive)} days)`);
+                    await logChannel.send(`📬 Notified **${member.user.tag}** about inactivity (${Math.floor(daysInactive)} days)`);
                 }
             } catch (error) {
                 console.log(`Could not DM ${member.user.username}: ${error.code}`);
@@ -425,7 +502,7 @@ setInterval(async () => {
         if (daysInactive >= 14 && inactiveNotified.get(member.id) === true) {
             const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
             if (logChannel && logChannel.isTextBased()) {
-                logChannel.send(`⚠️ **${member.user.tag}** has been inactive for ${Math.floor(daysInactive)} days and was already notified once. Consider checking in with them.`);
+                await logChannel.send(`⚠️ **${member.user.tag}** has been inactive for ${Math.floor(daysInactive)} days and was already notified once. Consider checking in with them.`);
             }
             inactiveNotified.set(member.id, 'escalated');
         }
@@ -446,15 +523,15 @@ client.on('interactionCreate', async (interaction) => {
             return interaction.editReply(`Role "${roleName}" not found.`);
         }
         
-        const membersWithRole = targetRole.members.map(member => member);
+        const membersWithRole = targetRole.members.map(member => member).filter(m => !m.user.bot);
         
         if (membersWithRole.length === 0) {
             return interaction.editReply(`No members found with the ${roleName} role.`);
         }
         
         const onlineMembers = [];
-        const offlineMembers = [];
         const idleMembers = [];
+        const offlineMembers = [];
         
         for (const member of membersWithRole) {
             const presence = guild.presences.cache.get(member.id);
@@ -469,7 +546,10 @@ client.on('interactionCreate', async (interaction) => {
                 status: 'Unknown', 
                 lastActiveHours: 'Unknown', 
                 lastMsgHours: 'Unknown',
-                lastActive: Date.now()
+                lastActive: Date.now(),
+                messageCount: 0,
+                lastMessageContent: null,
+                lastMessageChannel: null
             };
             
             let statusIcon = '⚫';
@@ -494,13 +574,23 @@ client.on('interactionCreate', async (interaction) => {
             let activityText = currentData.status;
             if (activityText === 'Active') activityText = '🟢 Online';
             
+            const isHelper = isHelperRole(member);
+            let helperBadge = '';
+            if (isHelper) {
+                const hasSrHelper = member.roles.cache.some(role => role.name === SR_HELPER_ROLE);
+                helperBadge = hasSrHelper ? ' 🆘⭐' : ' 🆘';
+            }
+            
             const memberInfo = {
-                name: member.user.username,
+                name: member.user.username + helperBadge,
                 status: `${statusIcon} ${activityText}`,
                 lastSeen: currentData.lastActiveHours,
                 lastMessage: currentData.lastMsgHours,
                 category: category,
-                id: member.id
+                id: member.id,
+                messageCount: currentData.messageCount || 0,
+                lastMessageContent: currentData.lastMessageContent,
+                lastMessageChannel: currentData.lastMessageChannel
             };
             
             if (category === 'online') {
@@ -512,16 +602,27 @@ client.on('interactionCreate', async (interaction) => {
             }
         }
         
+        onlineMembers.sort((a, b) => b.messageCount - a.messageCount);
+        idleMembers.sort((a, b) => b.messageCount - a.messageCount);
+        offlineMembers.sort((a, b) => b.messageCount - a.messageCount);
+        
         const embed = new EmbedBuilder()
             .setColor(0x0099FF)
             .setTitle(`📊 Activity Check: ${roleName}`)
-            .setDescription(`${membersWithRole.length} total members with this role`)
+            .setDescription(`${membersWithRole.length} total members with this role${roleName === HELPER_ROLE || roleName === SR_HELPER_ROLE ? (roleName === SR_HELPER_ROLE ? ' 🆘⭐' : ' 🆘') : ''}`)
             .setTimestamp()
             .setFooter({ text: `Requested by ${interaction.user.username}` });
         
         let onlineList = '';
         if (onlineMembers.length > 0) {
-            onlineList = onlineMembers.slice(0, 20).map(m => `**${m.name}** - ${m.status}\n└ Last msg: ${m.lastMessage} | Last seen: ${m.lastSeen}`).join('\n');
+            onlineList = onlineMembers.slice(0, 20).map(m => {
+                let details = `**${m.name}** - ${m.status}`;
+                if (m.lastMessageContent) {
+                    details += `\n└ Last msg in #${m.lastMessageChannel}: "${m.lastMessageContent}"`;
+                }
+                details += `\n└ Msg count: ${m.messageCount} | Last seen: ${m.lastSeen}`;
+                return details;
+            }).join('\n\n');
             if (onlineMembers.length > 20) onlineList += `\n*...and ${onlineMembers.length - 20} more*`;
         } else {
             onlineList = 'No online members';
@@ -529,7 +630,14 @@ client.on('interactionCreate', async (interaction) => {
         
         let idleList = '';
         if (idleMembers.length > 0) {
-            idleList = idleMembers.slice(0, 10).map(m => `**${m.name}** - ${m.status}\n└ Last msg: ${m.lastMessage} | Last seen: ${m.lastSeen}`).join('\n');
+            idleList = idleMembers.slice(0, 10).map(m => {
+                let details = `**${m.name}** - ${m.status}`;
+                if (m.lastMessageContent) {
+                    details += `\n└ Last msg in #${m.lastMessageChannel}: "${m.lastMessageContent}"`;
+                }
+                details += `\n└ Msg count: ${m.messageCount} | Last seen: ${m.lastSeen}`;
+                return details;
+            }).join('\n\n');
             if (idleMembers.length > 10) idleList += `\n*...and ${idleMembers.length - 10} more*`;
         } else {
             idleList = 'No idle members';
@@ -537,7 +645,15 @@ client.on('interactionCreate', async (interaction) => {
         
         let offlineList = '';
         if (offlineMembers.length > 0) {
-            offlineList = offlineMembers.slice(0, 10).map(m => `**${m.name}** - ${m.status}\n└ Last message: ${m.lastMessage}`).join('\n');
+            offlineList = offlineMembers.slice(0, 10).map(m => {
+                let details = `**${m.name}** - ${m.status}`;
+                details += `\n└ Last message: ${m.lastMessage}`;
+                if (m.lastMessageContent) {
+                    details += ` in #${m.lastMessageChannel}: "${m.lastMessageContent}"`;
+                }
+                details += `\n└ Total messages: ${m.messageCount}`;
+                return details;
+            }).join('\n\n');
             if (offlineMembers.length > 10) offlineList += `\n*...and ${offlineMembers.length - 10} more*`;
         } else {
             offlineList = 'No offline members';
@@ -548,6 +664,16 @@ client.on('interactionCreate', async (interaction) => {
             { name: `🌙 Idle/Away (${idleMembers.length})`, value: idleList, inline: false },
             { name: `⚫ Offline (${offlineMembers.length})`, value: offlineList, inline: false }
         );
+        
+        if (roleName === HELPER_ROLE || roleName === SR_HELPER_ROLE) {
+            embed.addFields({
+                name: '🆘 Helper Information',
+                value: roleName === 'Sr Helper' 
+                    ? '⭐ **Senior Helpers** are experienced helpers who assist with moderation and can help train new helpers. They are exempt from the bad word filter.'
+                    : 'Helpers assist with moderation but are exempt from the bad word filter. They can help answer questions and maintain order.',
+                inline: false
+            });
+        }
         
         await interaction.editReply({ embeds: [embed] });
     }
