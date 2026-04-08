@@ -1,4 +1,4 @@
-const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require('discord.js');
+const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, AuditLogEvent } = require('discord.js');
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
@@ -66,7 +66,7 @@ const BAD_WORDS = [
     'w3ird0', 'we1rdo', 'weird0',
     'fre4k', 'phreak', 'phr3ak',
     'cr4p', 'kr4p', 'crapz',
-    'h3ll', 'he11', 'he1l', // careful with this one if you allow "hello"
+    'h3ll', 'he11', 'he1l',
     'd4mn', 'd4m', 'dam',
     'b4stard', 'bast4rd', 'b4st4rd',
     'pr1ck', 'pr1k', 'prickk',
@@ -88,8 +88,6 @@ const BAD_WORDS = [
     'dck', 'd*ck', 'd**k',
     'pssy', 'p*ssy', 'p**sy',
     'assh0le', 'a$$hole', 'a**hole',
-    
-    // Multi-word bypass phrases
     'you suck', 'u suck', 'u sux', 'you sux',
     'f u', 'f off', 'f right off', 'eff you', 'eff u',
     'go die', 'go k1ll yourself', 'go kys',
@@ -100,31 +98,21 @@ const BAD_WORDS = [
     'what the h3ll', 'wtf', 'what the f',
     'mother f', 'mutha f', 'motha f',
     'son of a', 'sonova', 'son of',
-    
-    // Spaced out attempts (the bot handles word boundaries, but adding common ones helps)
     'n i g g e r', 'n i g g a', 'f a g g o t', 'b i t c h',
-    
-    // Unicode homoglyphs (visually similar characters)
-    'nígger', 'nìgger', 'nìgga', // accent marks
-    'bítch', 'bìtch', // accent marks
-    'fúck', 'fùck', // accent marks
-    'shít', 'shìt', // accent marks
-    'áss', 'àss', // accent marks
-    'díck', 'dìck', // accent marks
-    
-    // Zero-width joiner bypass attempts
+    'nígger', 'nìgger', 'nìgga',
+    'bítch', 'bìtch',
+    'fúck', 'fùck',
+    'shít', 'shìt',
+    'áss', 'àss',
+    'díck', 'dìck',
     'n||igger', 'n|igger', 'ni|gger', 'nig|ger', 'nigg|er', 'nigge|r',
     'f||uck', 'f|uck', 'fu|ck', 'fuc|k',
     'sh||it', 's|hit', 'sh|it', 'shi|t',
-    
-    // Common bypass patterns with numbers
     'n1993r', 'n1994', 'n199a', 'n19ga',
     'f4gg', 'f4g5', 'f4gs',
     'b1tche5', 'b1tch35',
     '5h1thead', '5h1tface',
     'fuck3r5', 'fuck3d up',
-    
-    // Leetspeak extreme
     'n!993r', 'n!993я', 'n!99a',
     'f@990t', 'f@9', 'f@993t',
     'b!+ch', 'b!7ch', 'b17ch',
@@ -134,8 +122,6 @@ const BAD_WORDS = [
     '4$$', '4$5', 'a$$',
     'p|_|$$y', 'pu$$y',
     'c|_|n7', 'kun7',
-    
-    // Combined words
     'fucktard', 'fuckwad', 'fuckwit', 'fucknut',
     'shitbag', 'shitstain', 'shitshow',
     'assclown', 'assface', 'assmunch',
@@ -143,8 +129,6 @@ const BAD_WORDS = [
     'cuntbag', 'cuntface', 'cuntwaffle',
     'bitchass', 'bitchface', 'bitchtits',
     'douchenozzle', 'douchewaffle', 'douchecanoe',
-    
-    // Numbers as letters (advanced leetspeak)
     'n1993r', 'n1663r', 'n166a', 'n1664',
     'f4660t', 'f4663r', 'f4660t5',
     'b17ch', 'b1tch', 'b17ch3z',
@@ -153,11 +137,7 @@ const BAD_WORDS = [
     'd1(k', 'd1<k', 'd1(kh34d',
     '4ss', '455', '4r53',
     'pu55y', 'puss13', 'pu551',
-    
-    // Reversed words (some filters miss these)
     'reggin', 'tihs', 'kcuf', 'tihs', 'ssa', 'kcid', 'tnuc',
-    
-    // Common misspellings that are intentional
     'fuk', 'fukk', 'fucc', 'phucc',
     'shyt', 'shite', 'shyte', 'shythead',
     'bich', 'bicht', 'bych', 'bytch',
@@ -169,8 +149,6 @@ const BAD_WORDS = [
     'hommo', 'homoo', 'h0m0',
     'whorre', 'whorree', 'horee',
     'slt', 'slutt', 'sluty',
-    
-    // Using symbols
     'f*ck', 'f**k', 'f***', 'f*cker',
     'sh*t', 'sh**', 'sh*tty',
     'b*tch', 'b**ch', 'b***h',
@@ -180,8 +158,6 @@ const BAD_WORDS = [
     'c*nt', 'c**t', 'c*ntface',
     'n*gger', 'n***er', 'n***a',
     'f*g', 'f**', 'f***ot',
-    
-    // Spaces and dots between letters
     'f.u.c.k', 'f u c k', 'f-u-c-k', 'f_u_c_k',
     's.h.i.t', 's h i t', 's-h-i-t', 's_h_i_t',
     'b.i.t.c.h', 'b i t c h', 'b-i-t-c-h', 'b_i_t_c_h',
@@ -189,16 +165,12 @@ const BAD_WORDS = [
     'd.i.c.k', 'd i c k', 'd-i-c-k', 'd_i_c_k',
     'c.u.n.t', 'c u n t', 'c-u-n-t', 'c_u_n_t',
     'n.i.g.g.e.r', 'n i g g e r', 'n-i-g-g-e-r', 'n_i_g_g_e_r',
-    
-    // Common bypass prefixes/suffixes
     'xnnigger', 'xxnigger', 'niggerx', 'niggerxx',
     'ifuck', 'fuckit', 'fuckoff', 'fuckyou',
     'shithead', 'shitface', 'shitlord',
     'asshat', 'assclown', 'asswipe',
-    
-    // "Clean" versions that mean the same thing
     'effing', 'effin', 'friggin', 'frickin', 'frackin',
-    'dang', 'darn', 'heck', 'shoot', // some servers might want these filtered too
+    'dang', 'darn', 'heck', 'shoot',
     'wiseass', 'jerkface', 'deadbeat', 'lowlife', 'cheapskate', 'tightwad', 'freeloader', 
     'backstabber', 'scum', 'arsehole', 'asshat', 'asswipe', 'ballbuster', 'barf', 'beefhead', 
     'birdbrain', 'bozo', 'brat', 'bum', 'butt', 'butthead', 'buttkisser', 'chump', 'creep', 
@@ -243,7 +215,8 @@ const client = new Client({
         GatewayIntentBits.GuildPresences,
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
-        GatewayIntentBits.DirectMessages
+        GatewayIntentBits.DirectMessages,
+        GatewayIntentBits.GuildModeration
     ]
 });
 
@@ -318,6 +291,18 @@ function containsInviteLink(message) {
 
 function containsAtEveryone(message) {
     return message.includes('@everyone') || message.includes('@here');
+}
+
+// Staff Audit Log Function
+async function sendStaffLog(guild, embed) {
+    try {
+        const logChannel = guild.channels.cache.find(c => c.name === '₊🛡️╺╸staff-logs');
+        if (logChannel && logChannel.isTextBased()) {
+            await logChannel.send({ embeds: [embed] });
+        }
+    } catch (error) {
+        console.error('Failed to send staff log:', error);
+    }
 }
 
 async function getOrCreateMutedRole(guild) {
@@ -509,6 +494,308 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
         lastMessageChannel: lastMessageChannel
     });
 }
+
+// ==================== STAFF AUDIT LOGS ====================
+
+// Timeout/Mute Log
+client.on('guildMemberUpdate', async (oldMember, newMember) => {
+    const guild = newMember.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    // Check for timeout/mute
+    const oldTimeout = oldMember.communicationDisabledUntil;
+    const newTimeout = newMember.communicationDisabledUntil;
+    
+    if (oldTimeout !== newTimeout) {
+        // Fetch audit log to see who did it
+        try {
+            const auditLogs = await guild.fetchAuditLogs({
+                type: AuditLogEvent.MemberUpdate,
+                limit: 1
+            });
+            
+            const logEntry = auditLogs.entries.first();
+            if (!logEntry) return;
+            
+            const executor = logEntry.executor;
+            const target = logEntry.target;
+            
+            if (target.id !== newMember.id) return;
+            
+            let action = '';
+            let color = 0x5865F2;
+            
+            if (newTimeout && !oldTimeout) {
+                action = '🔇 Muted (Timeout)';
+                color = 0xFEE75C;
+            } else if (!newTimeout && oldTimeout) {
+                action = '🔊 Unmuted (Timeout Removed)';
+                color = 0x57F287;
+            }
+            
+            if (action) {
+                const embed = new EmbedBuilder()
+                    .setColor(color)
+                    .setTitle(action)
+                    .addFields(
+                        { name: 'Staff Member', value: `${executor.tag} (${executor.id})`, inline: true },
+                        { name: 'Target User', value: `${target.tag} (${target.id})`, inline: true }
+                    )
+                    .setTimestamp();
+                
+                if (newTimeout) {
+                    embed.addFields({ name: 'Expires', value: `<t:${Math.floor(newTimeout.getTime() / 1000)}:R>`, inline: false });
+                }
+                
+                if (logEntry.reason) {
+                    embed.addFields({ name: 'Reason', value: logEntry.reason, inline: false });
+                }
+                
+                await sendStaffLog(guild, embed);
+            }
+        } catch (error) {
+            console.error('Error fetching timeout audit log:', error);
+        }
+    }
+});
+
+// Kick and Ban Logs
+client.on('guildMemberRemove', async (member) => {
+    const guild = member.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    try {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const auditLogs = await guild.fetchAuditLogs({
+            type: AuditLogEvent.MemberKick,
+            limit: 1
+        });
+        
+        const kickLog = auditLogs.entries.first();
+        
+        if (kickLog && kickLog.target.id === member.id) {
+            // It was a kick
+            const embed = new EmbedBuilder()
+                .setColor(0xFFA500)
+                .setTitle('👢 Member Kicked')
+                .addFields(
+                    { name: 'Staff Member', value: `${kickLog.executor.tag} (${kickLog.executor.id})`, inline: true },
+                    { name: 'Target User', value: `${member.user.tag} (${member.user.id})`, inline: true }
+                )
+                .setTimestamp();
+            
+            if (kickLog.reason) {
+                embed.addFields({ name: 'Reason', value: kickLog.reason, inline: false });
+            }
+            
+            await sendStaffLog(guild, embed);
+            return;
+        }
+        
+        // Check for ban
+        const banLogs = await guild.fetchAuditLogs({
+            type: AuditLogEvent.MemberBanAdd,
+            limit: 1
+        });
+        
+        const banLog = banLogs.entries.first();
+        
+        if (banLog && banLog.target.id === member.id) {
+            const embed = new EmbedBuilder()
+                .setColor(0xFF0000)
+                .setTitle('🔨 Member Banned')
+                .addFields(
+                    { name: 'Staff Member', value: `${banLog.executor.tag} (${banLog.executor.id})`, inline: true },
+                    { name: 'Target User', value: `${member.user.tag} (${member.user.id})`, inline: true }
+                )
+                .setTimestamp();
+            
+            if (banLog.reason) {
+                embed.addFields({ name: 'Reason', value: banLog.reason, inline: false });
+            }
+            
+            await sendStaffLog(guild, embed);
+        }
+    } catch (error) {
+        console.error('Error fetching kick/ban audit log:', error);
+    }
+});
+
+// Unban Log
+client.on('guildBanRemove', async (ban) => {
+    const guild = ban.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    try {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const auditLogs = await guild.fetchAuditLogs({
+            type: AuditLogEvent.MemberBanRemove,
+            limit: 1
+        });
+        
+        const logEntry = auditLogs.entries.first();
+        if (!logEntry) return;
+        
+        const embed = new EmbedBuilder()
+            .setColor(0x00FF00)
+            .setTitle('🔓 Member Unbanned')
+            .addFields(
+                { name: 'Staff Member', value: `${logEntry.executor.tag} (${logEntry.executor.id})`, inline: true },
+                { name: 'Target User', value: `${ban.user.tag} (${ban.user.id})`, inline: true }
+            )
+            .setTimestamp();
+        
+        if (logEntry.reason) {
+            embed.addFields({ name: 'Reason', value: logEntry.reason, inline: false });
+        }
+        
+        await sendStaffLog(guild, embed);
+    } catch (error) {
+        console.error('Error fetching unban audit log:', error);
+    }
+});
+
+// Role Add/Remove Logs
+client.on('guildMemberUpdate', async (oldMember, newMember) => {
+    const guild = newMember.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const oldRoles = oldMember.roles.cache;
+    const newRoles = newMember.roles.cache;
+    
+    // Role added
+    if (newRoles.size > oldRoles.size) {
+        const addedRole = newRoles.find(role => !oldRoles.has(role.id));
+        if (addedRole) {
+            try {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                
+                const auditLogs = await guild.fetchAuditLogs({
+                    type: AuditLogEvent.MemberRoleUpdate,
+                    limit: 1
+                });
+                
+                const logEntry = auditLogs.entries.first();
+                if (!logEntry) return;
+                
+                const embed = new EmbedBuilder()
+                    .setColor(0x00FF00)
+                    .setTitle('📥 Role Added')
+                    .addFields(
+                        { name: 'Staff Member', value: `${logEntry.executor.tag} (${logEntry.executor.id})`, inline: true },
+                        { name: 'Target User', value: `${newMember.user.tag} (${newMember.user.id})`, inline: true },
+                        { name: 'Role', value: `${addedRole.name} (${addedRole.id})`, inline: true }
+                    )
+                    .setTimestamp();
+                
+                await sendStaffLog(guild, embed);
+            } catch (error) {
+                console.error('Error fetching role add audit log:', error);
+            }
+        }
+    }
+    
+    // Role removed
+    if (oldRoles.size > newRoles.size) {
+        const removedRole = oldRoles.find(role => !newRoles.has(role.id));
+        if (removedRole) {
+            try {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                
+                const auditLogs = await guild.fetchAuditLogs({
+                    type: AuditLogEvent.MemberRoleUpdate,
+                    limit: 1
+                });
+                
+                const logEntry = auditLogs.entries.first();
+                if (!logEntry) return;
+                
+                const embed = new EmbedBuilder()
+                    .setColor(0xFF0000)
+                    .setTitle('📤 Role Removed')
+                    .addFields(
+                        { name: 'Staff Member', value: `${logEntry.executor.tag} (${logEntry.executor.id})`, inline: true },
+                        { name: 'Target User', value: `${newMember.user.tag} (${newMember.user.id})`, inline: true },
+                        { name: 'Role', value: `${removedRole.name} (${removedRole.id})`, inline: true }
+                    )
+                    .setTimestamp();
+                
+                await sendStaffLog(guild, embed);
+            } catch (error) {
+                console.error('Error fetching role remove audit log:', error);
+            }
+        }
+    }
+});
+
+// Role Create Log
+client.on('roleCreate', async (role) => {
+    const guild = role.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    try {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const auditLogs = await guild.fetchAuditLogs({
+            type: AuditLogEvent.RoleCreate,
+            limit: 1
+        });
+        
+        const logEntry = auditLogs.entries.first();
+        if (!logEntry) return;
+        
+        const embed = new EmbedBuilder()
+            .setColor(0x00FF00)
+            .setTitle('✨ Role Created')
+            .addFields(
+                { name: 'Staff Member', value: `${logEntry.executor.tag} (${logEntry.executor.id})`, inline: true },
+                { name: 'Role', value: `${role.name} (${role.id})`, inline: true },
+                { name: 'Color', value: role.hexColor, inline: true },
+                { name: 'Permissions', value: role.permissions.toArray().join(', ') || 'None', inline: false }
+            )
+            .setTimestamp();
+        
+        await sendStaffLog(guild, embed);
+    } catch (error) {
+        console.error('Error fetching role create audit log:', error);
+    }
+});
+
+// Role Delete Log
+client.on('roleDelete', async (role) => {
+    const guild = role.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    try {
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const auditLogs = await guild.fetchAuditLogs({
+            type: AuditLogEvent.RoleDelete,
+            limit: 1
+        });
+        
+        const logEntry = auditLogs.entries.first();
+        if (!logEntry) return;
+        
+        const embed = new EmbedBuilder()
+            .setColor(0xFF0000)
+            .setTitle('🗑️ Role Deleted')
+            .addFields(
+                { name: 'Staff Member', value: `${logEntry.executor.tag} (${logEntry.executor.id})`, inline: true },
+                { name: 'Role Name', value: role.name, inline: true },
+                { name: 'Role ID', value: role.id, inline: true }
+            )
+            .setTimestamp();
+        
+        await sendStaffLog(guild, embed);
+    } catch (error) {
+        console.error('Error fetching role delete audit log:', error);
+    }
+});
+
+// ==================== END OF STAFF AUDIT LOGS ====================
 
 client.on('ready', async () => {
     console.log(`${client.user.tag} is online`);
