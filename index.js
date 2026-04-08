@@ -3,30 +3,80 @@ const { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder, EmbedBuild
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
-const ROLES = ['Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin', 'Jr Developer', 'Developer', 'Sr Developer', 'Co Manager', 'Manager', 'Senior Manager', 'Co Owner', 'Owner'];
+const ROLES = [
+    'Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin',
+    'Jr Developer', 'Developer', 'Sr Developer',
+    'Co Manager', 'Manager', 'Senior Manager',
+    'Co Owner', 'Owner'
+];
+
 const HELPER_ROLE = 'Helper';
 const SR_HELPER_ROLE = 'Sr Helper';
 const MUTED_ROLE_NAME = 'Muted';
 
-// Bad words list
-const BAD_WORDS = ['damn', 'crap', 'piss', 'screw', 'suck', 'jerk', 'idiot', 'stupid', 'dumb', 'moron', 'trash', 'garbage', 'loser', 'freak', 'weirdo', 'nuts', 'psycho', 'bastard', 'fuck', 'asshole', 'bullshit', 'dipshit', 'douche', 'douchebag', 'jackass', 'prick', 'scumbag', 'shit', 'shitty', 'shithead', 'freaking', 'frigging', 'goddamn', 'bitch', 'bitchy', 'arse', 'bugger', 'bollocks', 'wanker', 'twat', 'numbnuts', 'nitwit', 'dimwit', 'pisshead', 'crapface', 'dirtbag', 'slimeball', 'tool', 'clown', 'airhead', 'blockhead', 'bonehead', 'meathead', 'loudmouth', 'bigmouth', 'smartass', 'n1gger', 'n1gg3r', 'n1gga', 'nigg3r', 'n1gg4', 'nigg4', 'nigga', 'f4g', 'f4gg0t', 'f4ggot', 'b1tch', 'b1tch3', 'sh1t', 'sh1tty', '5hit', 'fuck1ng', 'fuck3r', '4ss', '4sshole', 'd1ck', 'd1ckhead', 'cunt', 'cun7', 'wh0re', 'slut', 'p3nis', 'v4gina', 'p0rn', 'r4p3', 'm0therfucker', 'c0ck', 'c0cksucker', 'pussy', 't1ts', 'b00bs', 'dumb4ss', 'j3rk', 'stfu', 'kys', 'retard', 'r3tard', 'autist', 'g4y', 'h0m0', 'tr4nny', 'f4t', 'ug1y', 'stup1d', 'id10t', 'm0r0n', 'l4me', 'w3ird0', 'fre4k', 'cr4p', 'h3ll', 'd4mn', 'b4stard', 'pr1ck', 'd0uche', 'scumb4g', 'a55', 'a55hole', 'biatch', 'w4nker', 'b0llocks', 'tw4t', 'p1ss', 'shite', 'f00k', 'cnt', 'fgt', 'btch', 'sht', 'dck', 'pssy', 'assh0le', 'you suck', 'u suck', 'f u', 'f off', 'go die', 'go kys', 'piece of shit', 'suck my', 'eat shit', 'shut up', 'stfu', 'wtf', 'mother f', 'son of a', 'nígger', 'fúck', 'shít', 'áss', 'díck', 'fucktard', 'shitbag', 'assclown', 'dickwad', 'cuntbag', 'bitchass', 'douchenozzle', 'fuk', 'shyt', 'bich', 'azz', 'dik', 'pusy', 'feg', 'retrd', 'hommo', 'whorre', 'slt', 'f*ck', 'sh*t', 'b*tch', 'a**', 'd*ck', 'p*ssy', 'c*nt', 'n*gger', 'f*g', 'f.u.c.k', 's.h.i.t', 'b.i.t.c.h', 'a.s.s', 'd.i.c.k', 'c.u.n.t', 'n.i.g.g.e.r', 'fuckoff', 'fuckyou', 'shithead', 'asshat', 'effing', 'friggin', 'frickin', 'dang', 'darn', 'heck', 'wiseass', 'jerkface', 'deadbeat', 'lowlife', 'cheapskate', 'tightwad', 'freeloader', 'backstabber', 'scum', 'arsehole', 'asshat', 'asswipe', 'ballbuster', 'barf', 'birdbrain', 'bozo', 'brat', 'bum', 'butt', 'butthead', 'chump', 'creep', 'crud', 'dork', 'doofus', 'dingbat', 'dirtball', 'dodo', 'donkey', 'dope', 'drip', 'dunce', 'fathead', 'flake', 'fool', 'freakshow', 'gasbag', 'goof', 'goon', 'grouch', 'halfwit', 'hardhead', 'hater', 'hillbilly', 'hog', 'hooligan', 'hothead', 'ignoramus', 'imbecile', 'jackwagon', 'joker', 'klutz', 'lamebrain', 'louse', 'lunatic', 'meatball', 'misfit', 'moocher', 'numbskull', 'oddball', 'oaf', 'pain', 'peabrain', 'pest', 'pig', 'pinhead', 'rat', 'reject', 'rotten', 'savage', 'scatterbrain', 'screwball', 'scuzz', 'simpleton', 'skunk', 'slob', 'slug', 'snake', 'snob', 'snoop', 'spineless', 'stink', 'stiff', 'sucker', 'swine', 'twerp', 'twit', 'weasel', 'whiner', 'windbag', 'wiseguy', 'zero', 'zombie', 'numbwit', 'flunky', 'yes-man', 'copycat', 'trashbag', 'scoundrel', 'villain', 'troublemaker', 'miscreant', 'knucklehead', 'bonebrain', 'chucklehead', 'dipstick', 'dumbbell', 'featherbrain', 'goofus', 'nincompoop', 'pillock', 'berk', 'muppet', 'plonker', 'prat', 'sod', 'numpty', 'daftie', 'eejit', 'gobshite', 'gormless', 'tosspot', 'wazzock', 'smp'];
+const ALLOWED_SUBSTRINGS = ['hello', 'hellos', 'helloo', 'hellooo', 'shell', 'hellfire', 'hellhound'];
+
+const BAD_WORDS = [
+    'damn', 'crap', 'piss', 'screw', 'suck', 'jerk', 'idiot', 'stupid', 'dumb', 'moron', 
+    'trash', 'garbage', 'loser', 'freak', 'weirdo', 'nuts', 'psycho', 'bastard', 'fuck', 
+    'asshole', 'bullshit', 'bullshitters', 'craphead', 'dipshit', 'douche', 'douchebag', 
+    'jackass', 'prick', 'scumbag', 'shit', 'shitty', 'shithead', 'freaking', 'frigging', 
+    'goddamn', 'bitch', 'bitchy', 'arse', 'bugger', 'bollocks', 'wanker', 'twat', 'numbnuts', 
+    'nitwit', 'dimwit', 'pisshead', 'crapface', 'dirtbag', 'slimeball', 'tool', 'clown', 
+    'airhead', 'blockhead', 'bonehead', 'meathead', 'loudmouth', 'bigmouth', 'smartass', 
+    'n1gger', 'n1gg3r', 'n1gga', 'nigg3r', 'n1gg4', 'nigg4', 'nigga', 'n1g3r', 'n1ger',
+    'l0ser', 'l0s3r', 'lozer', 'f4g', 'f4gg0t', 'b1tch', 'b1tch3', 'sh1t', '5hit', 'fuck1ng',
+    '4ss', '4sshole', 'd1ck', 'cunt', 'wh0re', 'slut', 'p3nis', 'v4gina', 'p0rn', 'r4p3',
+    'm0therfucker', 'c0ck', 'pussy', 't1ts', 'b00bs', 'dumb4ss', 'j3rk', 'stfu', 'kys',
+    'retard', 'r3tard', 'autist', 'g4y', 'h0m0', 'tr4nny', 'f4t', 'ug1y', 'stup1d', 'id10t',
+    'm0r0n', 'l4me', 'w3ird0', 'fre4k', 'cr4p', 'h3ll', 'd4mn', 'b4stard', 'pr1ck', 'd0uche',
+    'scumb4g', 'a55', 'biatch', 'w4nker', 'b0llocks', 'tw4t', 'p1ss', 'shite', 'f00k',
+    'you suck', 'u suck', 'f u', 'f off', 'go die', 'go kys', 'piece of shit', 'suck my',
+    'eat shit', 'shut up', 'wtf', 'mother f', 'son of a', 'fucktard', 'shitbag', 'assclown',
+    'dickwad', 'cuntbag', 'bitchass', 'douchenozzle', 'fuk', 'shyt', 'bich', 'azz', 'dik',
+    'pusy', 'feg', 'retrd', 'hommo', 'whorre', 'slt', 'f*ck', 'sh*t', 'b*tch', 'a**', 'd*ck',
+    'p*ssy', 'c*nt', 'n*gger', 'f*g', 'f.u.c.k', 's.h.i.t', 'b.i.t.c.h', 'a.s.s', 'd.i.c.k',
+    'c.u.n.t', 'n.i.g.g.e.r', 'fuckoff', 'fuckyou', 'shithead', 'asshat', 'effing', 'friggin',
+    'wiseass', 'jerkface', 'deadbeat', 'lowlife', 'cheapskate', 'freeloader', 'backstabber',
+    'scum', 'arsehole', 'asswipe', 'bozo', 'brat', 'bum', 'butt', 'chump', 'creep', 'crud',
+    'dork', 'doofus', 'dingbat', 'dirtball', 'dodo', 'donkey', 'dope', 'drip', 'dunce',
+    'fathead', 'flake', 'fool', 'freakshow', 'goof', 'goon', 'grouch', 'halfwit', 'hater',
+    'hillbilly', 'hog', 'hooligan', 'hothead', 'ignoramus', 'imbecile', 'joker', 'klutz',
+    'lamebrain', 'louse', 'lunatic', 'meatball', 'misfit', 'moocher', 'numbskull', 'oddball',
+    'oaf', 'pain', 'peabrain', 'pest', 'pig', 'pinhead', 'rat', 'reject', 'rotten', 'savage',
+    'scatterbrain', 'screwball', 'scuzz', 'simpleton', 'skunk', 'slob', 'slug', 'snake',
+    'snob', 'snoop', 'spineless', 'stink', 'stiff', 'sucker', 'swine', 'twerp', 'twit',
+    'weasel', 'whiner', 'windbag', 'wiseguy', 'zero', 'zombie', 'numbwit', 'flunky',
+    'yes-man', 'copycat', 'trashbag', 'scoundrel', 'villain', 'troublemaker', 'miscreant',
+    'knucklehead', 'bonebrain', 'chucklehead', 'dipstick', 'dumbbell', 'featherbrain',
+    'goofus', 'nincompoop', 'pillock', 'berk', 'muppet', 'plonker', 'prat', 'sod', 'numpty',
+    'daftie', 'eejit', 'gobshite', 'gormless', 'tosspot', 'wazzock', 'smp'
+];
 
 const ALLOWED_BAD_WORDS = ['hell'];
 
-const DISCORD_INVITE_PATTERNS = [/discord\.gg\/\S+/gi, /discord\.com\/invite\/\S+/gi, /discordapp\.com\/invite\/\S+/gi, /dsc\.gg\/\S+/gi, /discord\.me\/\S+/gi];
+const DISCORD_INVITE_PATTERNS = [
+    /discord\.gg\/\S+/gi, /discord\.com\/invite\/\S+/gi,
+    /discordapp\.com\/invite\/\S+/gi, /dsc\.gg\/\S+/gi, /discord\.me\/\S+/gi
+];
 
 let activityData = new Map();
 let lastMessageMap = new Map();
 let warningCount = new Map();
 let inactiveNotified = new Map();
 let muteTimers = new Map();
-let processedLogs = new Set(); // Prevent duplicate logs
+let processedLogs = new Set();
+let roleLogProcessed = new Set();
 
 const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildPresences, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages, GatewayIntentBits.GuildModeration]
+    intents: [
+        GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.GuildPresences, GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent, GatewayIntentBits.DirectMessages,
+        GatewayIntentBits.GuildModeration
+    ]
 });
 
-// Helper functions
 function isExemptRole(member) {
     const exemptRoles = ['Manager', 'Senior Manager', 'Co Owner', 'Owner'];
     return member.roles.cache.some(role => exemptRoles.includes(role.name));
@@ -46,8 +96,7 @@ function containsBadWord(message) {
         const cleanWord = word.replace(/[^\w]/g, '');
         for (const badWord of BAD_WORDS) {
             if (cleanWord === badWord.toLowerCase()) {
-                if (isAllowedWord(badWord)) return null;
-                return badWord;
+                return isAllowedWord(badWord) ? null : badWord;
             }
         }
     }
@@ -55,8 +104,7 @@ function containsBadWord(message) {
         if (badWord.includes(' ')) {
             const pattern = new RegExp(`\\b${badWord.replace(/ /g, '\\s+')}\\b`, 'i');
             if (pattern.test(message.toLowerCase())) {
-                if (isAllowedWord(badWord)) return null;
-                return badWord;
+                return isAllowedWord(badWord) ? null : badWord;
             }
         }
     }
@@ -71,20 +119,31 @@ function containsAtEveryone(message) {
     return message.includes('@everyone') || message.includes('@here');
 }
 
-// Staff log function - simplified
 async function sendStaffLog(guild, title, color, fields) {
     try {
         const logChannel = guild.channels.cache.find(c => c.name === '₊🛡️╺╸staff-logs');
         if (!logChannel) return;
-        
         const embed = new EmbedBuilder().setColor(color).setTitle(title).setTimestamp();
         for (const field of fields) {
             embed.addFields({ name: field.name, value: field.value, inline: field.inline || false });
         }
-        
         await logChannel.send({ embeds: [embed] });
     } catch (error) {
         console.error('Failed to send staff log:', error);
+    }
+}
+
+async function sendChatLog(guild, title, color, fields) {
+    try {
+        const logChannel = guild.channels.cache.find(c => c.name === '₊🖤╺╸chat-logs');
+        if (!logChannel) return;
+        const embed = new EmbedBuilder().setColor(color).setTitle(title).setTimestamp();
+        for (const field of fields) {
+            embed.addFields({ name: field.name, value: field.value, inline: field.inline || false });
+        }
+        await logChannel.send({ embeds: [embed] });
+    } catch (error) {
+        console.error('Failed to send chat log:', error);
     }
 }
 
@@ -94,7 +153,10 @@ async function getOrCreateMutedRole(guild) {
         try {
             mutedRole = await guild.roles.create({ name: MUTED_ROLE_NAME, color: '#818386', permissions: [] });
             guild.channels.cache.forEach(async (channel) => {
-                await channel.permissionOverwrites.create(mutedRole, { SendMessages: false, AddReactions: false, Speak: false });
+                await channel.permissionOverwrites.create(mutedRole, {
+                    SendMessages: false, AddReactions: false, Speak: false,
+                    SendMessagesInThreads: false, CreatePublicThreads: false, CreatePrivateThreads: false
+                });
             });
         } catch (error) {
             console.error('Failed to create muted role:', error);
@@ -112,17 +174,13 @@ async function muteUser(member, durationMinutes, reason) {
                 return { success: true, method: 'timeout' };
             } catch (timeoutError) {}
         }
-        
         const mutedRole = await getOrCreateMutedRole(member.guild);
         if (!mutedRole || !member.guild.members.me.permissions.has(PermissionFlagsBits.ManageRoles) || !member.manageable) {
             return { success: false, method: 'none' };
         }
-        
         await member.roles.add(mutedRole, reason);
-        
         const existingTimer = muteTimers.get(member.id);
         if (existingTimer) clearTimeout(existingTimer);
-        
         const timer = setTimeout(async () => {
             try {
                 if (member.roles.cache.has(mutedRole.id)) {
@@ -131,234 +189,12 @@ async function muteUser(member, durationMinutes, reason) {
                 muteTimers.delete(member.id);
             } catch (error) {}
         }, durationMinutes * 60 * 1000);
-        
         muteTimers.set(member.id, timer);
         return { success: true, method: 'role' };
     } catch (error) {
         return { success: false, method: 'none' };
     }
 }
-
-// ==================== SIMPLE STAFF AUDIT LOGS ====================
-
-// Timeout/Mute Log
-client.on('guildMemberUpdate', async (oldMember, newMember) => {
-    const guild = newMember.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const oldTimeout = oldMember.communicationDisabledUntil;
-    const newTimeout = newMember.communicationDisabledUntil;
-    
-    if (oldTimeout?.getTime() === newTimeout?.getTime()) return;
-    
-    const logKey = `timeout-${newMember.id}-${Date.now()}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
-    
-    try {
-        const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberUpdate, limit: 1 });
-        const logEntry = auditLogs.entries.first();
-        if (!logEntry || logEntry.target.id !== newMember.id) return;
-        
-        if (newTimeout && !oldTimeout) {
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'User', value: newMember.user.tag, inline: true },
-                { name: 'Expires', value: `<t:${Math.floor(newTimeout.getTime() / 1000)}:R>`, inline: false }
-            ];
-            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-            await sendStaffLog(guild, '🔇 Member Muted', 0xFEE75C, fields);
-        } else if (!newTimeout && oldTimeout) {
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'User', value: newMember.user.tag, inline: true }
-            ];
-            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-            await sendStaffLog(guild, '🔊 Member Unmuted', 0x57F287, fields);
-        }
-    } catch (error) {}
-});
-
-// Kick and Ban Logs
-client.on('guildMemberRemove', async (member) => {
-    const guild = member.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const logKey = `remove-${member.id}-${Date.now()}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
-    
-    setTimeout(async () => {
-        try {
-            const kickLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberKick, limit: 1 });
-            const kickLog = kickLogs.entries.first();
-            
-            if (kickLog && kickLog.target.id === member.id && (Date.now() - kickLog.createdTimestamp) < 10000) {
-                const fields = [
-                    { name: 'Staff', value: kickLog.executor.tag, inline: true },
-                    { name: 'User', value: member.user.tag, inline: true }
-                ];
-                if (kickLog.reason) fields.push({ name: 'Reason', value: kickLog.reason, inline: false });
-                await sendStaffLog(guild, '👢 Member Kicked', 0xFFA500, fields);
-                return;
-            }
-            
-            const banLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberBanAdd, limit: 1 });
-            const banLog = banLogs.entries.first();
-            
-            if (banLog && banLog.target.id === member.id && (Date.now() - banLog.createdTimestamp) < 10000) {
-                const fields = [
-                    { name: 'Staff', value: banLog.executor.tag, inline: true },
-                    { name: 'User', value: member.user.tag, inline: true }
-                ];
-                if (banLog.reason) fields.push({ name: 'Reason', value: banLog.reason, inline: false });
-                await sendStaffLog(guild, '🔨 Member Banned', 0xFF0000, fields);
-            }
-        } catch (error) {}
-    }, 1000);
-});
-
-// Unban Log
-client.on('guildBanRemove', async (ban) => {
-    const guild = ban.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const logKey = `unban-${ban.user.id}-${Date.now()}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
-    
-    setTimeout(async () => {
-        try {
-            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberBanRemove, limit: 1 });
-            const logEntry = auditLogs.entries.first();
-            if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 10000) return;
-            
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'User', value: ban.user.tag, inline: true }
-            ];
-            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-            await sendStaffLog(guild, '🔓 Member Unbanned', 0x00FF00, fields);
-        } catch (error) {}
-    }, 1000);
-});
-
-// Role Add/Remove
-client.on('guildMemberUpdate', async (oldMember, newMember) => {
-    const guild = newMember.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const oldRoles = oldMember.roles.cache;
-    const newRoles = newMember.roles.cache;
-    
-    // Role added
-    if (newRoles.size > oldRoles.size) {
-        const addedRole = newRoles.find(role => !oldRoles.has(role.id));
-        if (!addedRole) return;
-        
-        const logKey = `roleadd-${newMember.id}-${addedRole.id}`;
-        if (processedLogs.has(logKey)) return;
-        processedLogs.add(logKey);
-        setTimeout(() => processedLogs.delete(logKey), 5000);
-        
-        setTimeout(async () => {
-            try {
-                const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
-                const logEntry = auditLogs.entries.first();
-                if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
-                
-                const fields = [
-                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                    { name: 'User', value: newMember.user.tag, inline: true },
-                    { name: 'Role', value: addedRole.name, inline: true }
-                ];
-                await sendStaffLog(guild, '📥 Role Added', 0x00FF00, fields);
-            } catch (error) {}
-        }, 1000);
-    }
-    
-    // Role removed
-    if (oldRoles.size > newRoles.size) {
-        const removedRole = oldRoles.find(role => !newRoles.has(role.id));
-        if (!removedRole) return;
-        
-        const logKey = `roleremove-${newMember.id}-${removedRole.id}`;
-        if (processedLogs.has(logKey)) return;
-        processedLogs.add(logKey);
-        setTimeout(() => processedLogs.delete(logKey), 5000);
-        
-        setTimeout(async () => {
-            try {
-                const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
-                const logEntry = auditLogs.entries.first();
-                if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
-                
-                const fields = [
-                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                    { name: 'User', value: newMember.user.tag, inline: true },
-                    { name: 'Role', value: removedRole.name, inline: true }
-                ];
-                await sendStaffLog(guild, '📤 Role Removed', 0xFF0000, fields);
-            } catch (error) {}
-        }, 1000);
-    }
-});
-
-// Role Create
-client.on('roleCreate', async (role) => {
-    const guild = role.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const logKey = `rolecreate-${role.id}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
-    
-    setTimeout(async () => {
-        try {
-            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.RoleCreate, limit: 1 });
-            const logEntry = auditLogs.entries.first();
-            if (!logEntry) return;
-            
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'Role', value: role.name, inline: true },
-                { name: 'Color', value: role.hexColor, inline: true }
-            ];
-            await sendStaffLog(guild, '✨ Role Created', 0x00FF00, fields);
-        } catch (error) {}
-    }, 1000);
-});
-
-// Role Delete
-client.on('roleDelete', async (role) => {
-    const guild = role.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const logKey = `roledelete-${role.id}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
-    
-    setTimeout(async () => {
-        try {
-            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.RoleDelete, limit: 1 });
-            const logEntry = auditLogs.entries.first();
-            if (!logEntry) return;
-            
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'Role', value: role.name, inline: true }
-            ];
-            await sendStaffLog(guild, '🗑️ Role Deleted', 0xFF0000, fields);
-        } catch (error) {}
-    }, 1000);
-});
-
-// ==================== END OF AUDIT LOGS ====================
 
 function updateUserActivity(user, presence, lastMessageTime = null) {
     const now = Date.now();
@@ -414,8 +250,224 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
         else lastMsgHours = `${Math.floor(minutesSince / 1440)}d ago`;
     }
     
-    activityData.set(user.id, { username: user.username, lastActive, lastMessage: lastMsg, status, lastActiveHours, lastMsgHours, userId: user.id, messageCount, lastMessageContent, lastMessageChannel });
+    activityData.set(user.id, {
+        username: user.username, lastActive, lastMessage: lastMsg, status,
+        lastActiveHours, lastMsgHours, userId: user.id, messageCount,
+        lastMessageContent, lastMessageChannel
+    });
 }
+
+// ==================== STAFF AUDIT LOGS (NO IDs, NO DUPLICATES) ====================
+
+client.on('guildMemberUpdate', async (oldMember, newMember) => {
+    const guild = newMember.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const oldTimeout = oldMember.communicationDisabledUntil;
+    const newTimeout = newMember.communicationDisabledUntil;
+    if (!oldTimeout && !newTimeout) return;
+    if (oldTimeout?.getTime() === newTimeout?.getTime()) return;
+    
+    const logKey = `timeout-${newMember.id}-${Date.now()}`;
+    if (processedLogs.has(logKey)) return;
+    processedLogs.add(logKey);
+    setTimeout(() => processedLogs.delete(logKey), 5000);
+    
+    try {
+        const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberUpdate, limit: 1 });
+        const logEntry = auditLogs.entries.first();
+        if (!logEntry || logEntry.target.id !== newMember.id) return;
+        
+        if (newTimeout && !oldTimeout) {
+            const fields = [
+                { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                { name: 'User', value: newMember.user.tag, inline: true },
+                { name: 'Expires', value: `<t:${Math.floor(newTimeout.getTime() / 1000)}:R>`, inline: false }
+            ];
+            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
+            await sendStaffLog(guild, '🔇 Member Muted', 0xFEE75C, fields);
+        } else if (!newTimeout && oldTimeout) {
+            const fields = [
+                { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                { name: 'User', value: newMember.user.tag, inline: true }
+            ];
+            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
+            await sendStaffLog(guild, '🔊 Member Unmuted', 0x57F287, fields);
+        }
+    } catch (error) {}
+});
+
+client.on('guildMemberRemove', async (member) => {
+    const guild = member.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const logKey = `remove-${member.id}-${Date.now()}`;
+    if (processedLogs.has(logKey)) return;
+    processedLogs.add(logKey);
+    setTimeout(() => processedLogs.delete(logKey), 5000);
+    
+    setTimeout(async () => {
+        try {
+            const kickLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberKick, limit: 1 });
+            const kickLog = kickLogs.entries.first();
+            if (kickLog && kickLog.target.id === member.id && (Date.now() - kickLog.createdTimestamp) < 10000) {
+                const fields = [
+                    { name: 'Staff', value: kickLog.executor.tag, inline: true },
+                    { name: 'User', value: member.user.tag, inline: true }
+                ];
+                if (kickLog.reason) fields.push({ name: 'Reason', value: kickLog.reason, inline: false });
+                await sendStaffLog(guild, '👢 Member Kicked', 0xFFA500, fields);
+                return;
+            }
+            
+            const banLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberBanAdd, limit: 1 });
+            const banLog = banLogs.entries.first();
+            if (banLog && banLog.target.id === member.id && (Date.now() - banLog.createdTimestamp) < 10000) {
+                const fields = [
+                    { name: 'Staff', value: banLog.executor.tag, inline: true },
+                    { name: 'User', value: member.user.tag, inline: true }
+                ];
+                if (banLog.reason) fields.push({ name: 'Reason', value: banLog.reason, inline: false });
+                await sendStaffLog(guild, '🔨 Member Banned', 0xFF0000, fields);
+            }
+        } catch (error) {}
+    }, 1000);
+});
+
+client.on('guildBanRemove', async (ban) => {
+    const guild = ban.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const logKey = `unban-${ban.user.id}-${Date.now()}`;
+    if (processedLogs.has(logKey)) return;
+    processedLogs.add(logKey);
+    setTimeout(() => processedLogs.delete(logKey), 5000);
+    
+    setTimeout(async () => {
+        try {
+            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberBanRemove, limit: 1 });
+            const logEntry = auditLogs.entries.first();
+            if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 10000) return;
+            
+            const fields = [
+                { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                { name: 'User', value: ban.user.tag, inline: true }
+            ];
+            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
+            await sendStaffLog(guild, '🔓 Member Unbanned', 0x00FF00, fields);
+        } catch (error) {}
+    }, 1000);
+});
+
+// Role Add
+client.on('guildMemberUpdate', async (oldMember, newMember) => {
+    const guild = newMember.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const oldRoles = oldMember.roles.cache;
+    const newRoles = newMember.roles.cache;
+    
+    if (newRoles.size > oldRoles.size) {
+        const addedRole = newRoles.find(role => !oldRoles.has(role.id));
+        if (!addedRole) return;
+        
+        const logKey = `roleadd-${newMember.id}-${addedRole.id}`;
+        if (roleLogProcessed.has(logKey)) return;
+        roleLogProcessed.add(logKey);
+        setTimeout(() => roleLogProcessed.delete(logKey), 5000);
+        
+        setTimeout(async () => {
+            try {
+                const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
+                const logEntry = auditLogs.entries.first();
+                if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
+                
+                const fields = [
+                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                    { name: 'User', value: newMember.user.tag, inline: true },
+                    { name: 'Role', value: addedRole.name, inline: true }
+                ];
+                await sendStaffLog(guild, '📥 Role Added', 0x00FF00, fields);
+            } catch (error) {}
+        }, 1000);
+    }
+    
+    if (oldRoles.size > newRoles.size) {
+        const removedRole = oldRoles.find(role => !newRoles.has(role.id));
+        if (!removedRole) return;
+        
+        const logKey = `roleremove-${newMember.id}-${removedRole.id}`;
+        if (roleLogProcessed.has(logKey)) return;
+        roleLogProcessed.add(logKey);
+        setTimeout(() => roleLogProcessed.delete(logKey), 5000);
+        
+        setTimeout(async () => {
+            try {
+                const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
+                const logEntry = auditLogs.entries.first();
+                if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
+                
+                const fields = [
+                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                    { name: 'User', value: newMember.user.tag, inline: true },
+                    { name: 'Role', value: removedRole.name, inline: true }
+                ];
+                await sendStaffLog(guild, '📤 Role Removed', 0xFF0000, fields);
+            } catch (error) {}
+        }, 1000);
+    }
+});
+
+client.on('roleCreate', async (role) => {
+    const guild = role.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const logKey = `rolecreate-${role.id}`;
+    if (processedLogs.has(logKey)) return;
+    processedLogs.add(logKey);
+    setTimeout(() => processedLogs.delete(logKey), 5000);
+    
+    setTimeout(async () => {
+        try {
+            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.RoleCreate, limit: 1 });
+            const logEntry = auditLogs.entries.first();
+            if (!logEntry) return;
+            
+            const fields = [
+                { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                { name: 'Role', value: role.name, inline: true },
+                { name: 'Color', value: role.hexColor, inline: true }
+            ];
+            await sendStaffLog(guild, '✨ Role Created', 0x00FF00, fields);
+        } catch (error) {}
+    }, 1000);
+});
+
+client.on('roleDelete', async (role) => {
+    const guild = role.guild;
+    if (guild.id !== GUILD_ID) return;
+    
+    const logKey = `roledelete-${role.id}`;
+    if (processedLogs.has(logKey)) return;
+    processedLogs.add(logKey);
+    setTimeout(() => processedLogs.delete(logKey), 5000);
+    
+    setTimeout(async () => {
+        try {
+            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.RoleDelete, limit: 1 });
+            const logEntry = auditLogs.entries.first();
+            if (!logEntry) return;
+            
+            const fields = [
+                { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                { name: 'Role', value: role.name, inline: true }
+            ];
+            await sendStaffLog(guild, '🗑️ Role Deleted', 0xFF0000, fields);
+        } catch (error) {}
+    }, 1000);
+});
+
+// ==================== END OF AUDIT LOGS ====================
 
 client.on('ready', async () => {
     console.log(`${client.user.tag} is online`);
@@ -510,12 +562,24 @@ client.on('messageCreate', async (message) => {
             if (errorMsg) setTimeout(() => errorMsg.delete().catch(() => {}), 5000);
         }
         
+        // Send to chat-logs
+        const chatLogFields = [
+            { name: 'User', value: message.author.tag, inline: true },
+            { name: 'Violation', value: violation, inline: true },
+            { name: 'Warning', value: `${newWarns}/3`, inline: true },
+            { name: 'Mute', value: muteResult.success ? `${muteMinutes} min` : 'Failed', inline: true },
+            { name: 'Channel', value: message.channel.name, inline: true },
+            { name: 'Message', value: message.content.substring(0, 500) || '[No content]', inline: false }
+        ];
+        await sendChatLog(guild, '🔇 Auto-Mod Mute', 0xFEE75C, chatLogFields);
+        
+        // Send to staff-chat
         const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
         if (logChannel) {
             const embed = new EmbedBuilder()
                 .setColor(0xFF0000)
                 .setTitle('Auto-Mod Action')
-                .addFields({ name: 'User', value: message.author.tag, inline: true }, { name: 'Violation', value: violation, inline: true }, { name: 'Warning', value: `${newWarns}/3`, inline: true }, { name: 'Mute', value: muteResult.success ? `${muteMinutes} min` : 'Failed', inline: true }, { name: 'Channel', value: message.channel.name, inline: true }, { name: 'Message', value: message.content.substring(0, 500) || '[No content]', inline: false })
+                .addFields(chatLogFields)
                 .setTimestamp();
             await logChannel.send({ embeds: [embed] });
         }
@@ -542,6 +606,31 @@ setInterval(() => {
     }
 }, 60000);
 
+setInterval(async () => {
+    const guild = client.guilds.cache.get(GUILD_ID);
+    if (!guild) return;
+    
+    const staffRoles = ['Trainee', 'Mod', 'Sr Mod', 'Admin', 'Sr Admin', 'Jr Developer', 'Developer', 'Sr Developer', 'Co Manager', 'Manager', 'Senior Manager', 'Co Owner', 'Owner', 'Helper', 'Sr Helper'];
+    
+    for (const member of guild.members.cache.values()) {
+        if (member.user.bot) continue;
+        const hasStaffRole = member.roles.cache.some(role => staffRoles.includes(role.name));
+        if (!hasStaffRole || isExemptRole(member)) continue;
+        
+        const lastMsg = lastMessageMap.get(member.id);
+        if (!lastMsg) continue;
+        
+        const daysInactive = (Date.now() - lastMsg) / (1000 * 60 * 60 * 24);
+        
+        if (daysInactive >= 7 && !inactiveNotified.get(member.id)) {
+            try {
+                await member.send(`📬 **Activity Reminder**\n\nHey ${member.user.username}, you haven't been active for ${Math.floor(daysInactive)} days.\n\nEverything okay? Let the team know if you need a break.\n\n- Server Staff`);
+                inactiveNotified.set(member.id, true);
+            } catch (error) {}
+        }
+    }
+}, 24 * 60 * 60 * 1000);
+
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isCommand()) return;
     
@@ -561,13 +650,9 @@ client.on('interactionCreate', async (interaction) => {
         for (const member of membersWithRole) {
             const presence = guild.presences.cache.get(member.id);
             const userData = activityData.get(member.id);
+            if (!userData) updateUserActivity(member.user, presence, lastMessageMap.get(member.id) || null);
             
-            if (!userData) {
-                const lastMsg = lastMessageMap.get(member.id) || null;
-                updateUserActivity(member.user, presence, lastMsg);
-            }
-            
-            const currentData = activityData.get(member.id) || { status: 'Unknown', lastActiveHours: 'Unknown', lastMsgHours: 'Unknown', lastActive: Date.now(), messageCount: 0, lastMessageContent: null, lastMessageChannel: null };
+            const currentData = activityData.get(member.id) || { status: 'Unknown', lastActiveHours: 'Unknown', lastMsgHours: 'Unknown', messageCount: 0 };
             
             let statusIcon = '⚫', category = 'offline';
             if (presence) {
@@ -582,7 +667,7 @@ client.on('interactionCreate', async (interaction) => {
                 helperBadge = member.roles.cache.some(r => r.name === SR_HELPER_ROLE) ? ' 🆘⭐' : ' 🆘';
             }
             
-            const memberInfo = { name: member.user.username + helperBadge, status: `${statusIcon} ${activityText}`, lastSeen: currentData.lastActiveHours, lastMessage: currentData.lastMsgHours, category, id: member.id, messageCount: currentData.messageCount || 0, lastMessageContent: currentData.lastMessageContent, lastMessageChannel: currentData.lastMessageChannel };
+            const memberInfo = { name: member.user.username + helperBadge, status: `${statusIcon} ${activityText}`, lastSeen: currentData.lastActiveHours, lastMessage: currentData.lastMsgHours, category, messageCount: currentData.messageCount || 0 };
             
             if (category === 'online') onlineMembers.push(memberInfo);
             else if (category === 'idle') idleMembers.push(memberInfo);
