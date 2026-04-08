@@ -27,6 +27,178 @@ const BAD_WORDS = [
     'goddamn', 'bitch', 'bitchy', 'arse', 'bugger', 'bollocks', 'wanker', 'twat', 'numbnuts', 
     'nitwit', 'dimwit', 'pisshead', 'crapface', 'dirtbag', 'slimeball', 'tool', 'clown', 
     'airhead', 'blockhead', 'bonehead', 'meathead', 'loudmouth', 'bigmouth', 'smartass', 
+    'n1gger', 'n1gg3r', 'n1gga', 'n1gg3r', 'nigg3r', 'n1gg4', 'nigg4',
+    'n1g3r', 'n1ger', 'nig3r', 'n1g3r', 'n1g4', 'nig4',
+    'l0ser', 'l0s3r', 'lozer', 'lo5er', 'los3r', 'l0zer',
+    'f4g', 'f4gg0t', 'f4ggot', 'fagg0t', 'f4g0t',
+    'b1tch', 'b1tch3', 'b1tch3s', 'b1tche5', 'b17ch',
+    'sh1t', 'sh1tty', 'sh1thead', 'sh1tty', '5hit', '5h1t',
+    'fuck1ng', 'fuck1n', 'fuck3r', 'fuck3d', 'phuck', 'phuk',
+    '4ss', '4sshole', '4sshat', '4sswipe', 'azz', 'azzhole',
+    'd1ck', 'd1k', 'd1ckhead', 'dickh3ad',
+    'cunt', 'cun7', 'cuntface', 'kunt',
+    'wh0re', 'wh0r3', 'whor3', 'h0e', 'h03',
+    'slut', 'slu7', '5lut',
+    'p3nis', 'p3n1s', 'pen1s',
+    'v4gina', 'vag1na',
+    'p0rn', 'p0rno', 'pr0n',
+    'r4p3', 'r4pist', 'rap3',
+    'm0therfucker', 'm0th3rfuck3r', 'muthafucka',
+    'c0ck', 'c0k', 'cock5ucker', 'c0cksucker',
+    'pussy', 'pu55y', 'puss1',
+    't1ts', 't1tt1es', 'titt13s',
+    'b00bs', 'b00b5', 'bo0bs',
+    'dumb4ss', 'dumbazz', 'dumazz',
+    'j3rk', 'j3rkface',
+    'stfu', 'stf0', 'stf00',
+    'kys', 'k1ll yourself', 'k1ll urself',
+    'retard', 'r3tard', 'ret4rd', 'r3t4rd',
+    'autist', '4utist', 'aut1st',
+    'g4y', 'ghey', 'gayy', 'g4yy',
+    'h0m0', 'hom0', 'homo5exual',
+    'tr4nny', 'tranny', 'tr4nnie',
+    'f4t', 'phatty', 'f4tty',
+    'ug1y', 'ugl3', 'uglee',
+    'stup1d', 'stup1t', 'stoopid',
+    'id10t', '1d1ot', '1di0t',
+    'm0r0n', 'mor0n', 'm0ron',
+    'l4me', 'l4m3', 'lamee',
+    'w3ird0', 'we1rdo', 'weird0',
+    'fre4k', 'phreak', 'phr3ak',
+    'cr4p', 'kr4p', 'crapz',
+    'h3ll', 'he11', 'he1l', // careful with this one if you allow "hello"
+    'd4mn', 'd4m', 'dam',
+    'b4stard', 'bast4rd', 'b4st4rd',
+    'pr1ck', 'pr1k', 'prickk',
+    'd0uche', 'douchee', 'd0uch3',
+    'scumb4g', 'scumb4gg',
+    'a55', 'ahole', 'a55hole',
+    'biatch', 'beyotch', 'biotch',
+    's0b', 'essobee', 's0n of a b1tch',
+    'w4nker', 'w4nk3r', 'wanka',
+    'b0llocks', 'bollox', 'b0ll0cks',
+    'tw4t', 'tw4tt', 'twot',
+    'p1ss', 'p1s5', 'pissed',
+    'shite', 'sh1te', 'shyte',
+    'f00k', 'fook', 'f00kin',
+    'cnt', 'c*nt', 'c**t',
+    'fgt', 'f*g', 'f**got',
+    'btch', 'b*tch', 'b**ch',
+    'sht', 'sh*t', 'sh**',
+    'dck', 'd*ck', 'd**k',
+    'pssy', 'p*ssy', 'p**sy',
+    'assh0le', 'a$$hole', 'a**hole',
+    
+    // Multi-word bypass phrases
+    'you suck', 'u suck', 'u sux', 'you sux',
+    'f u', 'f off', 'f right off', 'eff you', 'eff u',
+    'go die', 'go k1ll yourself', 'go kys',
+    'piece of sh1t', 'piece of crap', 'pos',
+    'suck my', 'suk my', 'suck it',
+    'eat sh1t', 'eat dirt', 'eat a d1ck',
+    'shut up', 'shut the f up', 'stfu n00b',
+    'what the h3ll', 'wtf', 'what the f',
+    'mother f', 'mutha f', 'motha f',
+    'son of a', 'sonova', 'son of',
+    
+    // Spaced out attempts (the bot handles word boundaries, but adding common ones helps)
+    'n i g g e r', 'n i g g a', 'f a g g o t', 'b i t c h',
+    
+    // Unicode homoglyphs (visually similar characters)
+    'nígger', 'nìgger', 'nìgga', // accent marks
+    'bítch', 'bìtch', // accent marks
+    'fúck', 'fùck', // accent marks
+    'shít', 'shìt', // accent marks
+    'áss', 'àss', // accent marks
+    'díck', 'dìck', // accent marks
+    
+    // Zero-width joiner bypass attempts
+    'n||igger', 'n|igger', 'ni|gger', 'nig|ger', 'nigg|er', 'nigge|r',
+    'f||uck', 'f|uck', 'fu|ck', 'fuc|k',
+    'sh||it', 's|hit', 'sh|it', 'shi|t',
+    
+    // Common bypass patterns with numbers
+    'n1993r', 'n1994', 'n199a', 'n19ga',
+    'f4gg', 'f4g5', 'f4gs',
+    'b1tche5', 'b1tch35',
+    '5h1thead', '5h1tface',
+    'fuck3r5', 'fuck3d up',
+    
+    // Leetspeak extreme
+    'n!993r', 'n!993я', 'n!99a',
+    'f@990t', 'f@9', 'f@993t',
+    'b!+ch', 'b!7ch', 'b17ch',
+    '5h!+', '5h!7', 'sh!7',
+    'fuc|<', 'f|_|ck', 'ph|_|ck',
+    'd!<|<', 'd!k', 'd!ck',
+    '4$$', '4$5', 'a$$',
+    'p|_|$$y', 'pu$$y',
+    'c|_|n7', 'kun7',
+    
+    // Combined words
+    'fucktard', 'fuckwad', 'fuckwit', 'fucknut',
+    'shitbag', 'shitstain', 'shitshow',
+    'assclown', 'assface', 'assmunch',
+    'dickwad', 'dickweed', 'dickface',
+    'cuntbag', 'cuntface', 'cuntwaffle',
+    'bitchass', 'bitchface', 'bitchtits',
+    'douchenozzle', 'douchewaffle', 'douchecanoe',
+    
+    // Numbers as letters (advanced leetspeak)
+    'n1993r', 'n1663r', 'n166a', 'n1664',
+    'f4660t', 'f4663r', 'f4660t5',
+    'b17ch', 'b1tch', 'b17ch3z',
+    '5h17', '5h1t', '5h1734d',
+    'fu(k', 'phu(k', 'fu<k',
+    'd1(k', 'd1<k', 'd1(kh34d',
+    '4ss', '455', '4r53',
+    'pu55y', 'puss13', 'pu551',
+    
+    // Reversed words (some filters miss these)
+    'reggin', 'tihs', 'kcuf', 'tihs', 'ssa', 'kcid', 'tnuc',
+    
+    // Common misspellings that are intentional
+    'fuk', 'fukk', 'fucc', 'phucc',
+    'shyt', 'shite', 'shyte', 'shythead',
+    'bich', 'bicht', 'bych', 'bytch',
+    'azz', 'azzhole', 'azzhat',
+    'dik', 'dikk', 'dikhead',
+    'pusy', 'pussi', 'pussee',
+    'feg', 'fegg', 'feggot',
+    'retrd', 'retrad', 'ritard',
+    'hommo', 'homoo', 'h0m0',
+    'whorre', 'whorree', 'horee',
+    'slt', 'slutt', 'sluty',
+    
+    // Using symbols
+    'f*ck', 'f**k', 'f***', 'f*cker',
+    'sh*t', 'sh**', 'sh*tty',
+    'b*tch', 'b**ch', 'b***h',
+    'a**', 'a**hole', 'a**hat',
+    'd*ck', 'd**k', 'd*ckhead',
+    'p*ssy', 'p***y', 'pu**y',
+    'c*nt', 'c**t', 'c*ntface',
+    'n*gger', 'n***er', 'n***a',
+    'f*g', 'f**', 'f***ot',
+    
+    // Spaces and dots between letters
+    'f.u.c.k', 'f u c k', 'f-u-c-k', 'f_u_c_k',
+    's.h.i.t', 's h i t', 's-h-i-t', 's_h_i_t',
+    'b.i.t.c.h', 'b i t c h', 'b-i-t-c-h', 'b_i_t_c_h',
+    'a.s.s', 'a s s', 'a-s-s', 'a_s_s',
+    'd.i.c.k', 'd i c k', 'd-i-c-k', 'd_i_c_k',
+    'c.u.n.t', 'c u n t', 'c-u-n-t', 'c_u_n_t',
+    'n.i.g.g.e.r', 'n i g g e r', 'n-i-g-g-e-r', 'n_i_g_g_e_r',
+    
+    // Common bypass prefixes/suffixes
+    'xnnigger', 'xxnigger', 'niggerx', 'niggerxx',
+    'ifuck', 'fuckit', 'fuckoff', 'fuckyou',
+    'shithead', 'shitface', 'shitlord',
+    'asshat', 'assclown', 'asswipe',
+    
+    // "Clean" versions that mean the same thing
+    'effing', 'effin', 'friggin', 'frickin', 'frackin',
+    'dang', 'darn', 'heck', 'shoot', // some servers might want these filtered too
     'wiseass', 'jerkface', 'deadbeat', 'lowlife', 'cheapskate', 'tightwad', 'freeloader', 
     'backstabber', 'scum', 'arsehole', 'asshat', 'asswipe', 'ballbuster', 'barf', 'beefhead', 
     'birdbrain', 'bozo', 'brat', 'bum', 'butt', 'butthead', 'buttkisser', 'chump', 'creep', 
