@@ -264,13 +264,16 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
 client.on('guildMemberUpdate', async (oldMember, newMember) => {
     const guild = newMember.guild;
     if (guild.id !== GUILD_ID) return;
+
+    // 5-second time bucket — same event firing twice within 5s = same key = blocked
+    const timeBucket = Math.floor(Date.now() / 5000);
     
     // Check timeout changes
     const oldTimeout = oldMember.communicationDisabledUntil;
     const newTimeout = newMember.communicationDisabledUntil;
     
     if (oldTimeout?.getTime() !== newTimeout?.getTime()) {
-        const eventKey = `timeout-${newMember.id}-${Date.now()}`;
+        const eventKey = `timeout-${newMember.id}-${timeBucket}`;
         if (processedEvents.has(eventKey)) return;
         processedEvents.add(eventKey);
         setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -306,7 +309,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
     if (newRoles.size > oldRoles.size) {
         const addedRole = newRoles.find(role => !oldRoles.has(role.id));
         if (addedRole) {
-            const eventKey = `roleadd-${newMember.id}-${addedRole.id}`;
+            const eventKey = `roleadd-${newMember.id}-${addedRole.id}-${timeBucket}`;
             if (processedEvents.has(eventKey)) return;
             processedEvents.add(eventKey);
             setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -331,7 +334,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
     if (oldRoles.size > newRoles.size) {
         const removedRole = oldRoles.find(role => !newRoles.has(role.id));
         if (removedRole) {
-            const eventKey = `roleremove-${newMember.id}-${removedRole.id}`;
+            const eventKey = `roleremove-${newMember.id}-${removedRole.id}-${timeBucket}`;
             if (processedEvents.has(eventKey)) return;
             processedEvents.add(eventKey);
             setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -357,8 +360,9 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
 client.on('guildMemberRemove', async (member) => {
     const guild = member.guild;
     if (guild.id !== GUILD_ID) return;
-    
-    const eventKey = `remove-${member.id}`;
+
+    const timeBucket = Math.floor(Date.now() / 5000);
+    const eventKey = `remove-${member.id}-${timeBucket}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -394,8 +398,9 @@ client.on('guildMemberRemove', async (member) => {
 client.on('guildBanRemove', async (ban) => {
     const guild = ban.guild;
     if (guild.id !== GUILD_ID) return;
-    
-    const eventKey = `unban-${ban.user.id}`;
+
+    const timeBucket = Math.floor(Date.now() / 5000);
+    const eventKey = `unban-${ban.user.id}-${timeBucket}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -419,8 +424,9 @@ client.on('guildBanRemove', async (ban) => {
 client.on('roleCreate', async (role) => {
     const guild = role.guild;
     if (guild.id !== GUILD_ID) return;
-    
-    const eventKey = `rolecreate-${role.id}`;
+
+    const timeBucket = Math.floor(Date.now() / 5000);
+    const eventKey = `rolecreate-${role.id}-${timeBucket}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -444,8 +450,9 @@ client.on('roleCreate', async (role) => {
 client.on('roleDelete', async (role) => {
     const guild = role.guild;
     if (guild.id !== GUILD_ID) return;
-    
-    const eventKey = `roledelete-${role.id}`;
+
+    const timeBucket = Math.floor(Date.now() / 5000);
+    const eventKey = `roledelete-${role.id}-${timeBucket}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -642,7 +649,9 @@ const processedInteractions = new Set();
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isCommand()) return;
     
-    const interactionKey = `${interaction.commandName}-${interaction.user.id}-${Date.now()}`;
+    // FIX: use interaction.id (Discord's unique snowflake) instead of Date.now()
+    // Date.now() was always unique so the duplicate check never actually blocked anything
+    const interactionKey = `${interaction.commandName}-${interaction.user.id}-${interaction.id}`;
     if (processedInteractions.has(interactionKey)) return;
     processedInteractions.add(interactionKey);
     setTimeout(() => processedInteractions.delete(interactionKey), 5000);
