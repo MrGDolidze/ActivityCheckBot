@@ -10,9 +10,40 @@ const ROLES = [
     'Co Owner', 'Owner'
 ];
 
+// Words that are allowed as substrings (won't trigger filter)
+const ALLOWED_SUBSTRINGS = ['hello', 'hellos', 'helloo', 'hellooo', 'shell', 'hellfire', 'hellhound'];
+
+// Bad words with word boundaries - only matches whole words
 const BAD_WORDS = [
-    'damn', 'hell', 'crap', 'piss', 'screw', 'suck', 'jerk', 'idiot', 'stupid', 'dumb', 'moron', 'trash', 'garbage', 'loser', 'shut up', 'freak', 'weirdo', 'nuts', 'psycho', 'bastard', 'ass', 'fuck', 'asshole', 'bullshit', 'bullshitters', 'craphead', 'dipshit', 'douche', 'douchebag', 'jackass', 'prick', 'scumbag', 'shit', 'shitty', 'shithead', 'piss off', 'pissed', 'freaking', 'frigging', 'goddamn', 'son of a bitch', 'bitch', 'bitchy', 'arse', 'bugger', 'bollocks', 'wanker', 'bloody hell', 'git', 'tosser', 'knob', 'knobhead', 'twat', 'numbnuts', 'nitwit', 'dimwit', 'screw you', 'screw off', 'pisshead', 'crapface', 'dirtbag', 'slimeball', 'tool', 'clown', 'airhead', 'blockhead', 'bonehead', 'meathead', 'loudmouth', 'bigmouth', 'smartass', 'wiseass', 'pain in the ass', 'hardass', 'kiss-ass', 'brown-noser', 'jerkface', 'suck-up', 'deadbeat', 'lowlife', 'cheapskate', 'tightwad', 'freeloader', 'backstabber', 'two-faced', 'fake', 'phony', 'scum', 'garbage person', 'arsehole', 'asshat', 'asswipe', 'ballbuster', 'barf', 'beefhead', 'big jerk', 'birdbrain', 'bozo', 'brat', 'bum', 'butt', 'butthead', 'buttkisser', 'chump', 'creep', 'creepo', 'crud', 'crumb', 'dork', 'doofus', 'dufus', 'dingbat', 'dingus', 'dirtball', 'dodo', 'donkey', 'dope', 'drip', 'dunce', 'fathead', 'flake', 'fool', 'foolface', 'freakshow', 'garbage brain', 'gasbag', 'goof', 'goofball', 'goon', 'grouch', 'halfwit', 'hardhead', 'has-been', 'hater', 'hillbilly', 'hog', 'hooligan', 'hothead', 'idiotface', 'ignoramus', 'imbecile', 'jackwagon', 'joker', 'klutz', 'lamebrain', 'louse', 'lunatic', 'meatball', 'misfit', 'moocher', 'mouth-breather', 'numbskull', 'oddball', 'oaf', 'pain', 'peabrain', 'pest', 'pig', 'pinhead', 'poor excuse', 'rat', 'reject', 'rotten', 'savage', 'scatterbrain', 'screwball', 'scuzz', 'selfish jerk', 'simpleton', 'skunk', 'slob', 'slug', 'snake', 'snob', 'snoop', 'spineless', 'spoiled brat', 'square', 'stink', 'stiff', 'sucker', 'swine', 'twerp', 'twit', 'weasel', 'whiner', 'windbag', 'wiseguy', 'zero', 'zombie', 'numbwit', 'flunky', 'yes-man', 'copycat', 'loud jerk', 'trashbag', 'low-class', 'scoundrel', 'villain', 'troublemaker', 'miscreant', 'knucklehead', 'bonebrain', 'chucklehead', 'dipstick', 'dumbbell', 'featherbrain', 'goofus', 'nincompoop', 'pillock', 'berk', 'muppet', 'plonker', 'prat', 'sod', 'sod-off', 'gitface', 'numpty', 'daftie', 'eejit', 'gobshite', 'gormless', 'tosspot', 'wazzock', 'smp'
+    'damn', 'crap', 'piss', 'screw', 'suck', 'jerk', 'idiot', 'stupid', 'dumb', 'moron', 
+    'trash', 'garbage', 'loser', 'freak', 'weirdo', 'nuts', 'psycho', 'bastard', 'fuck', 
+    'asshole', 'bullshit', 'bullshitters', 'craphead', 'dipshit', 'douche', 'douchebag', 
+    'jackass', 'prick', 'scumbag', 'shit', 'shitty', 'shithead', 'freaking', 'frigging', 
+    'goddamn', 'bitch', 'bitchy', 'arse', 'bugger', 'bollocks', 'wanker', 'twat', 'numbnuts', 
+    'nitwit', 'dimwit', 'pisshead', 'crapface', 'dirtbag', 'slimeball', 'tool', 'clown', 
+    'airhead', 'blockhead', 'bonehead', 'meathead', 'loudmouth', 'bigmouth', 'smartass', 
+    'wiseass', 'jerkface', 'deadbeat', 'lowlife', 'cheapskate', 'tightwad', 'freeloader', 
+    'backstabber', 'scum', 'arsehole', 'asshat', 'asswipe', 'ballbuster', 'barf', 'beefhead', 
+    'birdbrain', 'bozo', 'brat', 'bum', 'butt', 'butthead', 'buttkisser', 'chump', 'creep', 
+    'creepo', 'crud', 'crumb', 'dork', 'doofus', 'dufus', 'dingbat', 'dingus', 'dirtball', 
+    'dodo', 'donkey', 'dope', 'drip', 'dunce', 'fathead', 'flake', 'fool', 'foolface', 
+    'freakshow', 'garbage brain', 'gasbag', 'goof', 'goofball', 'goon', 'grouch', 'halfwit', 
+    'hardhead', 'has-been', 'hater', 'hillbilly', 'hog', 'hooligan', 'hothead', 'idiotface', 
+    'ignoramus', 'imbecile', 'jackwagon', 'joker', 'klutz', 'lamebrain', 'louse', 'lunatic', 
+    'meatball', 'misfit', 'moocher', 'mouth-breather', 'numbskull', 'oddball', 'oaf', 'pain', 
+    'peabrain', 'pest', 'pig', 'pinhead', 'poor excuse', 'rat', 'reject', 'rotten', 'savage', 
+    'scatterbrain', 'screwball', 'scuzz', 'selfish jerk', 'simpleton', 'skunk', 'slob', 'slug', 
+    'snake', 'snob', 'snoop', 'spineless', 'spoiled brat', 'square', 'stink', 'stiff', 'sucker', 
+    'swine', 'twerp', 'twit', 'weasel', 'whiner', 'windbag', 'wiseguy', 'zero', 'zombie', 
+    'numbwit', 'flunky', 'yes-man', 'copycat', 'trashbag', 'low-class', 'scoundrel', 'villain', 
+    'troublemaker', 'miscreant', 'knucklehead', 'bonebrain', 'chucklehead', 'dipstick', 
+    'dumbbell', 'featherbrain', 'goofus', 'nincompoop', 'pillock', 'berk', 'muppet', 'plonker', 
+    'prat', 'sod', 'gitface', 'numpty', 'daftie', 'eejit', 'gobshite', 'gormless', 'tosspot', 
+    'wazzock', 'smp'
 ];
+
+// Explicitly allowed bad words (won't trigger filter)
+const ALLOWED_BAD_WORDS = ['hell'];
 
 const DISCORD_INVITE_PATTERNS = [
     /discord\.gg\/\S+/gi,
@@ -43,13 +74,59 @@ function isExemptRole(member) {
     return member.roles.cache.some(role => exemptRoles.includes(role.name));
 }
 
-function containsBadWord(message) {
+// Check if a word is allowed despite being in the bad words list
+function isAllowedWord(word) {
+    return ALLOWED_BAD_WORDS.includes(word.toLowerCase());
+}
+
+// Check if a message contains a word that's a substring of an allowed word
+function isAllowedSubstring(message, word) {
     const lowerMsg = message.toLowerCase();
-    for (const word of BAD_WORDS) {
-        if (lowerMsg.includes(word)) {
-            return word;
+    // If the bad word is "hell", check if it's part of "hello" but not standing alone
+    if (word === 'hell') {
+        // Check if "hell" is a whole word in the message (with boundaries)
+        const hellPattern = /\bhell\b/i;
+        if (hellPattern.test(message)) {
+            return false; // "hell" as a standalone word is NOT allowed
+        }
+        // If "hell" appears but not as a whole word (like in "hello"), it's allowed
+        return true;
+    }
+    return false;
+}
+
+function containsBadWord(message) {
+    const words = message.toLowerCase().split(/\s+/);
+    
+    for (const word of words) {
+        // Clean the word of punctuation
+        const cleanWord = word.replace(/[^\w]/g, '');
+        
+        // Check if this exact word is in the bad words list (case insensitive)
+        for (const badWord of BAD_WORDS) {
+            if (cleanWord === badWord.toLowerCase()) {
+                // Check if this word is explicitly allowed
+                if (isAllowedWord(badWord)) {
+                    return null; // "hell" is allowed
+                }
+                return badWord;
+            }
         }
     }
+    
+    // Also check for multi-word phrases
+    for (const badWord of BAD_WORDS) {
+        if (badWord.includes(' ')) {
+            const pattern = new RegExp(`\\b${badWord.replace(/ /g, '\\s+')}\\b`, 'i');
+            if (pattern.test(message.toLowerCase())) {
+                if (isAllowedWord(badWord)) {
+                    return null;
+                }
+                return badWord;
+            }
+        }
+    }
+    
     return null;
 }
 
