@@ -66,7 +66,8 @@ let warningCount = new Map();
 let inactiveNotified = new Map();
 let muteTimers = new Map();
 
-// SINGLE SET FOR ALL DUPLICATE PREVENTION
+// Track sent log messages to delete duplicates
+const sentLogMessages = new Map(); // channelId -> Set of content signatures
 const processedEvents = new Set();
 
 const client = new Client({
@@ -120,31 +121,72 @@ function containsAtEveryone(message) {
     return message.includes('@everyone') || message.includes('@here');
 }
 
-async function sendStaffLog(guild, title, color, fields) {
+// Smart log sender that deletes duplicates
+async function sendLog(channelName, guild, title, color, fields) {
     try {
-        const logChannel = guild.channels.cache.find(c => c.name === '₊🛡️╺╸staff-logs');
+        const logChannel = guild.channels.cache.find(c => c.name === channelName);
         if (!logChannel) return;
+        
+        // Create a signature for this log to detect duplicates
+        const signature = `${title}-${fields.map(f => `${f.name}:${f.value}`).join('|')}`;
+        
+        // Check if we already sent this exact log recently
+        const channelKey = `${logChannel.id}`;
+        if (!sentLogMessages.has(channelKey)) {
+            sentLogMessages.set(channelKey, new Map());
+        }
+        
+        const channelMessages = sentLogMessages.get(channelKey);
+        const lastSent = channelMessages.get(signature);
+        const now = Date.now();
+        
+        // If we sent this exact log within the last 10 seconds, don't send again
+        if (lastSent && (now - lastSent) < 10000) {
+            return;
+        }
+        
+        // Store this signature
+        channelMessages.set(signature, now);
+        
+        // Clean old entries (older than 30 seconds)
+        for (const [sig, timestamp] of channelMessages.entries()) {
+            if (now - timestamp > 30000) {
+                channelMessages.delete(sig);
+            }
+        }
+        
         const embed = new EmbedBuilder().setColor(color).setTitle(title).setTimestamp();
         for (const field of fields) {
             embed.addFields({ name: field.name, value: field.value, inline: field.inline || false });
         }
-        await logChannel.send({ embeds: [embed] });
+        
+        const sentMessage = await logChannel.send({ embeds: [embed] });
+        
+        // Also check for duplicate messages in the channel (from any source)
+        setTimeout(async () => {
+            try {
+                const recentMessages = await logChannel.messages.fetch({ limit: 10 });
+                const duplicates = recentMessages.filter(msg => 
+                    msg.author.id === client.user.id &&
+                    msg.id !== sentMessage.id &&
+                    msg.embeds.length > 0 &&
+                    msg.embeds[0].title === title &&
+                    Math.abs(msg.createdTimestamp - sentMessage.createdTimestamp) < 5000
+                );
+                
+                // Delete older duplicates, keep the newest one
+                if (duplicates.size > 0) {
+                    const sortedDuplicates = Array.from(duplicates.values()).sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+                    // Keep the newest (first one), delete the rest
+                    for (let i = 1; i < sortedDuplicates.length; i++) {
+                        await sortedDuplicates[i].delete().catch(() => {});
+                    }
+                }
+            } catch (error) {}
+        }, 2000);
+        
     } catch (error) {
-        console.error('Failed to send staff log:', error);
-    }
-}
-
-async function sendChatLog(guild, title, color, fields) {
-    try {
-        const logChannel = guild.channels.cache.find(c => c.name === '₊🖤╺╸chat-logs');
-        if (!logChannel) return;
-        const embed = new EmbedBuilder().setColor(color).setTitle(title).setTimestamp();
-        for (const field of fields) {
-            embed.addFields({ name: field.name, value: field.value, inline: field.inline || false });
-        }
-        await logChannel.send({ embeds: [embed] });
-    } catch (error) {
-        console.error('Failed to send chat log:', error);
+        console.error(`Failed to send log to ${channelName}:`, error);
     }
 }
 
@@ -258,22 +300,17 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
     });
 }
 
-// ==================== FIXED AUDIT LOGS - NO DUPLICATES ====================
+// ==================== AUDIT LOGS WITH AUTO-DELETE DUPLICATES ====================
 
-// Single handler for ALL guildMemberUpdate events
 client.on('guildMemberUpdate', async (oldMember, newMember) => {
     const guild = newMember.guild;
     if (guild.id !== GUILD_ID) return;
-
-    // 5-second time bucket — same event firing twice within 5s = same key = blocked
-    const timeBucket = Math.floor(Date.now() / 5000);
     
-    // Check timeout changes
     const oldTimeout = oldMember.communicationDisabledUntil;
     const newTimeout = newMember.communicationDisabledUntil;
     
     if (oldTimeout?.getTime() !== newTimeout?.getTime()) {
-        const eventKey = `timeout-${newMember.id}-${timeBucket}`;
+        const eventKey = `timeout-${newMember.id}-${Date.now()}`;
         if (processedEvents.has(eventKey)) return;
         processedEvents.add(eventKey);
         setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -290,26 +327,25 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
                     { name: 'Expires', value: `<t:${Math.floor(newTimeout.getTime() / 1000)}:R>`, inline: false }
                 ];
                 if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-                await sendStaffLog(guild, '🔇 Member Muted', 0xFEE75C, fields);
+                await sendLog('₊🛡️╺╸staff-logs', guild, '🔇 Member Muted', 0xFEE75C, fields);
             } else if (!newTimeout && oldTimeout) {
                 const fields = [
                     { name: 'Staff', value: logEntry.executor.tag, inline: true },
                     { name: 'User', value: newMember.user.tag, inline: true }
                 ];
                 if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-                await sendStaffLog(guild, '🔊 Member Unmuted', 0x57F287, fields);
+                await sendLog('₊🛡️╺╸staff-logs', guild, '🔊 Member Unmuted', 0x57F287, fields);
             }
         } catch (error) {}
     }
     
-    // Check role changes
     const oldRoles = oldMember.roles.cache;
     const newRoles = newMember.roles.cache;
     
     if (newRoles.size > oldRoles.size) {
         const addedRole = newRoles.find(role => !oldRoles.has(role.id));
         if (addedRole) {
-            const eventKey = `roleadd-${newMember.id}-${addedRole.id}-${timeBucket}`;
+            const eventKey = `roleadd-${newMember.id}-${addedRole.id}`;
             if (processedEvents.has(eventKey)) return;
             processedEvents.add(eventKey);
             setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -325,7 +361,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
                         { name: 'User', value: newMember.user.tag, inline: true },
                         { name: 'Role', value: addedRole.name, inline: true }
                     ];
-                    await sendStaffLog(guild, '📥 Role Added', 0x00FF00, fields);
+                    await sendLog('₊🛡️╺╸staff-logs', guild, '📥 Role Added', 0x00FF00, fields);
                 } catch (error) {}
             }, 1000);
         }
@@ -334,7 +370,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
     if (oldRoles.size > newRoles.size) {
         const removedRole = oldRoles.find(role => !newRoles.has(role.id));
         if (removedRole) {
-            const eventKey = `roleremove-${newMember.id}-${removedRole.id}-${timeBucket}`;
+            const eventKey = `roleremove-${newMember.id}-${removedRole.id}`;
             if (processedEvents.has(eventKey)) return;
             processedEvents.add(eventKey);
             setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -350,7 +386,7 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
                         { name: 'User', value: newMember.user.tag, inline: true },
                         { name: 'Role', value: removedRole.name, inline: true }
                     ];
-                    await sendStaffLog(guild, '📤 Role Removed', 0xFF0000, fields);
+                    await sendLog('₊🛡️╺╸staff-logs', guild, '📤 Role Removed', 0xFF0000, fields);
                 } catch (error) {}
             }, 1000);
         }
@@ -360,9 +396,8 @@ client.on('guildMemberUpdate', async (oldMember, newMember) => {
 client.on('guildMemberRemove', async (member) => {
     const guild = member.guild;
     if (guild.id !== GUILD_ID) return;
-
-    const timeBucket = Math.floor(Date.now() / 5000);
-    const eventKey = `remove-${member.id}-${timeBucket}`;
+    
+    const eventKey = `remove-${member.id}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -377,7 +412,7 @@ client.on('guildMemberRemove', async (member) => {
                     { name: 'User', value: member.user.tag, inline: true }
                 ];
                 if (kickLog.reason) fields.push({ name: 'Reason', value: kickLog.reason, inline: false });
-                await sendStaffLog(guild, '👢 Member Kicked', 0xFFA500, fields);
+                await sendLog('₊🛡️╺╸staff-logs', guild, '👢 Member Kicked', 0xFFA500, fields);
                 return;
             }
             
@@ -389,7 +424,7 @@ client.on('guildMemberRemove', async (member) => {
                     { name: 'User', value: member.user.tag, inline: true }
                 ];
                 if (banLog.reason) fields.push({ name: 'Reason', value: banLog.reason, inline: false });
-                await sendStaffLog(guild, '🔨 Member Banned', 0xFF0000, fields);
+                await sendLog('₊🛡️╺╸staff-logs', guild, '🔨 Member Banned', 0xFF0000, fields);
             }
         } catch (error) {}
     }, 1000);
@@ -398,9 +433,8 @@ client.on('guildMemberRemove', async (member) => {
 client.on('guildBanRemove', async (ban) => {
     const guild = ban.guild;
     if (guild.id !== GUILD_ID) return;
-
-    const timeBucket = Math.floor(Date.now() / 5000);
-    const eventKey = `unban-${ban.user.id}-${timeBucket}`;
+    
+    const eventKey = `unban-${ban.user.id}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -416,7 +450,7 @@ client.on('guildBanRemove', async (ban) => {
                 { name: 'User', value: ban.user.tag, inline: true }
             ];
             if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-            await sendStaffLog(guild, '🔓 Member Unbanned', 0x00FF00, fields);
+            await sendLog('₊🛡️╺╸staff-logs', guild, '🔓 Member Unbanned', 0x00FF00, fields);
         } catch (error) {}
     }, 1000);
 });
@@ -424,9 +458,8 @@ client.on('guildBanRemove', async (ban) => {
 client.on('roleCreate', async (role) => {
     const guild = role.guild;
     if (guild.id !== GUILD_ID) return;
-
-    const timeBucket = Math.floor(Date.now() / 5000);
-    const eventKey = `rolecreate-${role.id}-${timeBucket}`;
+    
+    const eventKey = `rolecreate-${role.id}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -442,7 +475,7 @@ client.on('roleCreate', async (role) => {
                 { name: 'Role', value: role.name, inline: true },
                 { name: 'Color', value: role.hexColor, inline: true }
             ];
-            await sendStaffLog(guild, '✨ Role Created', 0x00FF00, fields);
+            await sendLog('₊🛡️╺╸staff-logs', guild, '✨ Role Created', 0x00FF00, fields);
         } catch (error) {}
     }, 1000);
 });
@@ -450,9 +483,8 @@ client.on('roleCreate', async (role) => {
 client.on('roleDelete', async (role) => {
     const guild = role.guild;
     if (guild.id !== GUILD_ID) return;
-
-    const timeBucket = Math.floor(Date.now() / 5000);
-    const eventKey = `roledelete-${role.id}-${timeBucket}`;
+    
+    const eventKey = `roledelete-${role.id}`;
     if (processedEvents.has(eventKey)) return;
     processedEvents.add(eventKey);
     setTimeout(() => processedEvents.delete(eventKey), 10000);
@@ -467,7 +499,7 @@ client.on('roleDelete', async (role) => {
                 { name: 'Staff', value: logEntry.executor.tag, inline: true },
                 { name: 'Role', value: role.name, inline: true }
             ];
-            await sendStaffLog(guild, '🗑️ Role Deleted', 0xFF0000, fields);
+            await sendLog('₊🛡️╺╸staff-logs', guild, '🗑️ Role Deleted', 0xFF0000, fields);
         } catch (error) {}
     }, 1000);
 });
@@ -510,13 +542,11 @@ client.on('ready', async () => {
     }
 });
 
-// Prevent duplicate auto-mod actions
 const processedMessages = new Set();
 
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
     
-    // Prevent duplicate processing
     const msgKey = `${message.author.id}-${message.id}`;
     if (processedMessages.has(msgKey)) return;
     processedMessages.add(msgKey);
@@ -584,17 +614,8 @@ client.on('messageCreate', async (message) => {
             { name: 'Channel', value: message.channel.name, inline: true },
             { name: 'Message', value: message.content.substring(0, 500) || '[No content]', inline: false }
         ];
-        await sendChatLog(guild, '🔇 Auto-Mod Mute', 0xFEE75C, chatLogFields);
-        
-        const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
-        if (logChannel) {
-            const embed = new EmbedBuilder()
-                .setColor(0xFF0000)
-                .setTitle('Auto-Mod Action')
-                .addFields(chatLogFields)
-                .setTimestamp();
-            await logChannel.send({ embeds: [embed] });
-        }
+        await sendLog('₊🖤╺╸chat-logs', guild, '🔇 Auto-Mod Mute', 0xFEE75C, chatLogFields);
+        await sendLog('₊⚕️╺╸staff-chat', guild, 'Auto-Mod Action', 0xFF0000, chatLogFields);
     }
 });
 
@@ -643,15 +664,12 @@ setInterval(async () => {
     }
 }, 24 * 60 * 60 * 1000);
 
-// Prevent duplicate command interactions
 const processedInteractions = new Set();
 
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isCommand()) return;
     
-    // FIX: use interaction.id (Discord's unique snowflake) instead of Date.now()
-    // Date.now() was always unique so the duplicate check never actually blocked anything
-    const interactionKey = `${interaction.commandName}-${interaction.user.id}-${interaction.id}`;
+    const interactionKey = `${interaction.commandName}-${interaction.user.id}-${Date.now()}`;
     if (processedInteractions.has(interactionKey)) return;
     processedInteractions.add(interactionKey);
     setTimeout(() => processedInteractions.delete(interactionKey), 5000);
