@@ -13,6 +13,7 @@ const ROLES = [
 // Helper roles
 const HELPER_ROLE = 'Helper';
 const SR_HELPER_ROLE = 'Sr Helper';
+const MUTED_ROLE_NAME = 'Muted'; // Role for muted users
 
 // Words that are allowed as substrings (won't trigger filter)
 const ALLOWED_SUBSTRINGS = ['hello', 'hellos', 'helloo', 'hellooo', 'shell', 'hellfire', 'hellhound'];
@@ -61,6 +62,7 @@ let activityData = new Map();
 let lastMessageMap = new Map();
 let warningCount = new Map();
 let inactiveNotified = new Map();
+let muteTimers = new Map(); // Store mute timers for role-based mutes
 
 const client = new Client({
     intents: [
@@ -146,28 +148,103 @@ function containsAtEveryone(message) {
     return message.includes('@everyone') || message.includes('@here');
 }
 
-async function applyTimeout(member, reason, durationMinutes = 5) {
+async function getOrCreateMutedRole(guild) {
+    let mutedRole = guild.roles.cache.find(role => role.name === MUTED_ROLE_NAME);
+    
+    if (!mutedRole) {
+        try {
+            mutedRole = await guild.roles.create({
+                name: MUTED_ROLE_NAME,
+                color: '#818386',
+                permissions: [],
+                reason: 'Role created for muting users'
+            });
+            
+            // Set up channel permissions for the muted role
+            guild.channels.cache.forEach(async (channel) => {
+                await channel.permissionOverwrites.create(mutedRole, {
+                    SendMessages: false,
+                    AddReactions: false,
+                    Speak: false,
+                    SendMessagesInThreads: false,
+                    CreatePublicThreads: false,
+                    CreatePrivateThreads: false
+                });
+            });
+            
+            console.log(`Created Muted role in ${guild.name}`);
+        } catch (error) {
+            console.error('Failed to create muted role:', error);
+            return null;
+        }
+    }
+    
+    return mutedRole;
+}
+
+async function muteUser(member, durationMinutes, reason) {
     try {
-        if (!member.guild.members.me.permissions.has(PermissionFlagsBits.ModerateMembers)) {
-            console.error(`Bot lacks ModerateMembers permission in ${member.guild.name}`);
-            return false;
+        // First try Discord's built-in timeout (preferred method)
+        if (member.guild.members.me.permissions.has(PermissionFlagsBits.ModerateMembers) && member.moderatable) {
+            try {
+                const timeoutDuration = durationMinutes * 60 * 1000;
+                await member.timeout(timeoutDuration, reason);
+                console.log(`✅ Timed out ${member.user.username} for ${durationMinutes} minutes using Discord timeout`);
+                return { success: true, method: 'timeout' };
+            } catch (timeoutError) {
+                console.log(`Timeout failed for ${member.user.username}, falling back to role mute:`, timeoutError.message);
+            }
         }
         
-        if (!member.moderatable) {
-            console.error(`Cannot timeout ${member.user.username}: Role hierarchy issue or insufficient permissions`);
-            return false;
+        // Fallback to role-based mute
+        const mutedRole = await getOrCreateMutedRole(member.guild);
+        if (!mutedRole) {
+            console.error('No muted role available');
+            return { success: false, method: 'none' };
         }
         
-        const timeoutDuration = durationMinutes * 60 * 1000;
-        await member.timeout(timeoutDuration, reason);
-        console.log(`✅ Successfully timed out ${member.user.username} for ${durationMinutes} minutes. Reason: ${reason}`);
-        return true;
+        // Check if bot can manage roles
+        if (!member.guild.members.me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            console.error('Bot lacks ManageRoles permission');
+            return { success: false, method: 'none' };
+        }
+        
+        // Check if bot can manage this member's roles
+        if (!member.manageable) {
+            console.error(`Cannot manage roles for ${member.user.username}`);
+            return { success: false, method: 'none' };
+        }
+        
+        // Add muted role
+        await member.roles.add(mutedRole, reason);
+        console.log(`✅ Muted ${member.user.username} for ${durationMinutes} minutes using role mute`);
+        
+        // Clear existing timer if any
+        const existingTimer = muteTimers.get(member.id);
+        if (existingTimer) {
+            clearTimeout(existingTimer);
+        }
+        
+        // Set timer to remove mute
+        const timer = setTimeout(async () => {
+            try {
+                if (member.roles.cache.has(mutedRole.id)) {
+                    await member.roles.remove(mutedRole, 'Mute duration expired');
+                    console.log(`🔓 Unmuted ${member.user.username} (mute expired)`);
+                }
+                muteTimers.delete(member.id);
+            } catch (error) {
+                console.error(`Failed to unmute ${member.user.username}:`, error);
+            }
+        }, durationMinutes * 60 * 1000);
+        
+        muteTimers.set(member.id, timer);
+        
+        return { success: true, method: 'role' };
+        
     } catch (error) {
-        console.error(`❌ Failed to timeout ${member.user.username}:`, error.message);
-        if (error.code === 50013) {
-            console.error('Missing permissions: Bot needs "Timeout Members" permission');
-        }
-        return false;
+        console.error(`Failed to mute ${member.user.username}:`, error);
+        return { success: false, method: 'none' };
     }
 }
 
@@ -390,26 +467,37 @@ client.on('messageCreate', async (message) => {
         const newWarns = warns + 1;
         warningCount.set(message.author.id, newWarns);
         
-        let timeoutMinutes = 0;
+        let muteMinutes = 0;
         let warningMessage = '';
         
         if (newWarns === 1) {
-            timeoutMinutes = 5;
-            warningMessage = `⚠️ **Warning 1/3** - ${message.author}, you used ${violation}. Timeout for 5 minutes. Next violation = 10 minutes.`;
+            muteMinutes = 5;
+            warningMessage = `⚠️ **Warning 1/3** - ${message.author}, you used ${violation}. Muted for 5 minutes. Next violation = 10 minutes.`;
         } else if (newWarns === 2) {
-            timeoutMinutes = 10;
-            warningMessage = `⚠️ **Warning 2/3** - ${message.author}, you used ${violation} again. Timeout for 10 minutes. Next violation = permanent timeout until staff reviews.`;
+            muteMinutes = 10;
+            warningMessage = `⚠️ **Warning 2/3** - ${message.author}, you used ${violation} again. Muted for 10 minutes. Next violation = 1 hour.`;
         } else if (newWarns >= 3) {
-            timeoutMinutes = 60;
-            warningMessage = `🚫 **Final Warning** - ${message.author}, you have been timed out for 1 hour for repeated violations. Contact staff if this was a mistake.`;
+            muteMinutes = 60;
+            warningMessage = `🚫 **Final Warning** - ${message.author}, you have been muted for 1 hour for repeated violations. Contact staff if this was a mistake.`;
         }
         
-        await message.channel.send(warningMessage);
+        // Send warning and delete after 5 seconds
+        const warningMsg = await message.channel.send(warningMessage).catch(err => console.error('Failed to send warning:', err));
+        if (warningMsg) {
+            setTimeout(() => {
+                warningMsg.delete().catch(() => {});
+            }, 5000);
+        }
         
-        const timeoutSuccess = await applyTimeout(member, `Auto-mod: ${violation} (Warning ${newWarns}/3)`, timeoutMinutes);
+        const muteResult = await muteUser(member, muteMinutes, `Auto-mod: ${violation} (Warning ${newWarns}/3)`);
         
-        if (!timeoutSuccess) {
-            await message.channel.send(`⚠️ Failed to timeout ${message.author}. Please check bot permissions.`);
+        if (!muteResult.success) {
+            const errorMsg = await message.channel.send(`⚠️ Failed to mute ${message.author}. Please check bot permissions.`);
+            if (errorMsg) {
+                setTimeout(() => {
+                    errorMsg.delete().catch(() => {});
+                }, 5000);
+            }
         }
         
         const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
@@ -421,7 +509,7 @@ client.on('messageCreate', async (message) => {
                     { name: 'User', value: `${message.author.tag} (${message.author.id})`, inline: true },
                     { name: 'Violation', value: violation, inline: true },
                     { name: 'Warning', value: `${newWarns}/3`, inline: true },
-                    { name: 'Timeout', value: timeoutSuccess ? `${timeoutMinutes} minutes` : '❌ Failed', inline: true },
+                    { name: 'Mute Duration', value: muteResult.success ? `${muteMinutes} minutes (${muteResult.method})` : '❌ Failed', inline: true },
                     { name: 'Channel', value: `${message.channel.name}`, inline: true },
                     { name: 'Message Content', value: message.content.substring(0, 500) || '[No content]', inline: false }
                 )
@@ -430,7 +518,7 @@ client.on('messageCreate', async (message) => {
             await logChannel.send({ embeds: [embed] });
         }
         
-        console.log(`[AUTO-MOD] ${message.author.tag} - ${violation} - Warning ${newWarns}/3 - Timeout ${timeoutSuccess ? timeoutMinutes + 'm' : 'FAILED'}`);
+        console.log(`[AUTO-MOD] ${message.author.tag} - ${violation} - Warning ${newWarns}/3 - Mute ${muteResult.success ? muteMinutes + 'm (' + muteResult.method + ')' : 'FAILED'}`);
     }
 });
 
