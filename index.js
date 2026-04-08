@@ -65,8 +65,9 @@ let lastMessageMap = new Map();
 let warningCount = new Map();
 let inactiveNotified = new Map();
 let muteTimers = new Map();
-let processedLogs = new Set();
-let roleLogProcessed = new Set();
+
+// SINGLE SET FOR ALL DUPLICATE PREVENTION
+const processedEvents = new Set();
 
 const client = new Client({
     intents: [
@@ -257,54 +258,110 @@ function updateUserActivity(user, presence, lastMessageTime = null) {
     });
 }
 
-// ==================== STAFF AUDIT LOGS (NO IDs, NO DUPLICATES) ====================
+// ==================== FIXED AUDIT LOGS - NO DUPLICATES ====================
 
+// Single handler for ALL guildMemberUpdate events
 client.on('guildMemberUpdate', async (oldMember, newMember) => {
     const guild = newMember.guild;
     if (guild.id !== GUILD_ID) return;
     
+    // Check timeout changes
     const oldTimeout = oldMember.communicationDisabledUntil;
     const newTimeout = newMember.communicationDisabledUntil;
-    if (!oldTimeout && !newTimeout) return;
-    if (oldTimeout?.getTime() === newTimeout?.getTime()) return;
     
-    const logKey = `timeout-${newMember.id}-${Date.now()}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
-    
-    try {
-        const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberUpdate, limit: 1 });
-        const logEntry = auditLogs.entries.first();
-        if (!logEntry || logEntry.target.id !== newMember.id) return;
+    if (oldTimeout?.getTime() !== newTimeout?.getTime()) {
+        const eventKey = `timeout-${newMember.id}-${Date.now()}`;
+        if (processedEvents.has(eventKey)) return;
+        processedEvents.add(eventKey);
+        setTimeout(() => processedEvents.delete(eventKey), 10000);
         
-        if (newTimeout && !oldTimeout) {
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'User', value: newMember.user.tag, inline: true },
-                { name: 'Expires', value: `<t:${Math.floor(newTimeout.getTime() / 1000)}:R>`, inline: false }
-            ];
-            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-            await sendStaffLog(guild, '🔇 Member Muted', 0xFEE75C, fields);
-        } else if (!newTimeout && oldTimeout) {
-            const fields = [
-                { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                { name: 'User', value: newMember.user.tag, inline: true }
-            ];
-            if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
-            await sendStaffLog(guild, '🔊 Member Unmuted', 0x57F287, fields);
+        try {
+            const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberUpdate, limit: 1 });
+            const logEntry = auditLogs.entries.first();
+            if (!logEntry || logEntry.target.id !== newMember.id) return;
+            
+            if (newTimeout && !oldTimeout) {
+                const fields = [
+                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                    { name: 'User', value: newMember.user.tag, inline: true },
+                    { name: 'Expires', value: `<t:${Math.floor(newTimeout.getTime() / 1000)}:R>`, inline: false }
+                ];
+                if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
+                await sendStaffLog(guild, '🔇 Member Muted', 0xFEE75C, fields);
+            } else if (!newTimeout && oldTimeout) {
+                const fields = [
+                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                    { name: 'User', value: newMember.user.tag, inline: true }
+                ];
+                if (logEntry.reason) fields.push({ name: 'Reason', value: logEntry.reason, inline: false });
+                await sendStaffLog(guild, '🔊 Member Unmuted', 0x57F287, fields);
+            }
+        } catch (error) {}
+    }
+    
+    // Check role changes
+    const oldRoles = oldMember.roles.cache;
+    const newRoles = newMember.roles.cache;
+    
+    if (newRoles.size > oldRoles.size) {
+        const addedRole = newRoles.find(role => !oldRoles.has(role.id));
+        if (addedRole) {
+            const eventKey = `roleadd-${newMember.id}-${addedRole.id}`;
+            if (processedEvents.has(eventKey)) return;
+            processedEvents.add(eventKey);
+            setTimeout(() => processedEvents.delete(eventKey), 10000);
+            
+            setTimeout(async () => {
+                try {
+                    const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
+                    const logEntry = auditLogs.entries.first();
+                    if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
+                    
+                    const fields = [
+                        { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                        { name: 'User', value: newMember.user.tag, inline: true },
+                        { name: 'Role', value: addedRole.name, inline: true }
+                    ];
+                    await sendStaffLog(guild, '📥 Role Added', 0x00FF00, fields);
+                } catch (error) {}
+            }, 1000);
         }
-    } catch (error) {}
+    }
+    
+    if (oldRoles.size > newRoles.size) {
+        const removedRole = oldRoles.find(role => !newRoles.has(role.id));
+        if (removedRole) {
+            const eventKey = `roleremove-${newMember.id}-${removedRole.id}`;
+            if (processedEvents.has(eventKey)) return;
+            processedEvents.add(eventKey);
+            setTimeout(() => processedEvents.delete(eventKey), 10000);
+            
+            setTimeout(async () => {
+                try {
+                    const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
+                    const logEntry = auditLogs.entries.first();
+                    if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
+                    
+                    const fields = [
+                        { name: 'Staff', value: logEntry.executor.tag, inline: true },
+                        { name: 'User', value: newMember.user.tag, inline: true },
+                        { name: 'Role', value: removedRole.name, inline: true }
+                    ];
+                    await sendStaffLog(guild, '📤 Role Removed', 0xFF0000, fields);
+                } catch (error) {}
+            }, 1000);
+        }
+    }
 });
 
 client.on('guildMemberRemove', async (member) => {
     const guild = member.guild;
     if (guild.id !== GUILD_ID) return;
     
-    const logKey = `remove-${member.id}-${Date.now()}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
+    const eventKey = `remove-${member.id}`;
+    if (processedEvents.has(eventKey)) return;
+    processedEvents.add(eventKey);
+    setTimeout(() => processedEvents.delete(eventKey), 10000);
     
     setTimeout(async () => {
         try {
@@ -338,10 +395,10 @@ client.on('guildBanRemove', async (ban) => {
     const guild = ban.guild;
     if (guild.id !== GUILD_ID) return;
     
-    const logKey = `unban-${ban.user.id}-${Date.now()}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
+    const eventKey = `unban-${ban.user.id}`;
+    if (processedEvents.has(eventKey)) return;
+    processedEvents.add(eventKey);
+    setTimeout(() => processedEvents.delete(eventKey), 10000);
     
     setTimeout(async () => {
         try {
@@ -359,73 +416,14 @@ client.on('guildBanRemove', async (ban) => {
     }, 1000);
 });
 
-// Role Add
-client.on('guildMemberUpdate', async (oldMember, newMember) => {
-    const guild = newMember.guild;
-    if (guild.id !== GUILD_ID) return;
-    
-    const oldRoles = oldMember.roles.cache;
-    const newRoles = newMember.roles.cache;
-    
-    if (newRoles.size > oldRoles.size) {
-        const addedRole = newRoles.find(role => !oldRoles.has(role.id));
-        if (!addedRole) return;
-        
-        const logKey = `roleadd-${newMember.id}-${addedRole.id}`;
-        if (roleLogProcessed.has(logKey)) return;
-        roleLogProcessed.add(logKey);
-        setTimeout(() => roleLogProcessed.delete(logKey), 5000);
-        
-        setTimeout(async () => {
-            try {
-                const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
-                const logEntry = auditLogs.entries.first();
-                if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
-                
-                const fields = [
-                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                    { name: 'User', value: newMember.user.tag, inline: true },
-                    { name: 'Role', value: addedRole.name, inline: true }
-                ];
-                await sendStaffLog(guild, '📥 Role Added', 0x00FF00, fields);
-            } catch (error) {}
-        }, 1000);
-    }
-    
-    if (oldRoles.size > newRoles.size) {
-        const removedRole = oldRoles.find(role => !newRoles.has(role.id));
-        if (!removedRole) return;
-        
-        const logKey = `roleremove-${newMember.id}-${removedRole.id}`;
-        if (roleLogProcessed.has(logKey)) return;
-        roleLogProcessed.add(logKey);
-        setTimeout(() => roleLogProcessed.delete(logKey), 5000);
-        
-        setTimeout(async () => {
-            try {
-                const auditLogs = await guild.fetchAuditLogs({ type: AuditLogEvent.MemberRoleUpdate, limit: 1 });
-                const logEntry = auditLogs.entries.first();
-                if (!logEntry || (Date.now() - logEntry.createdTimestamp) > 5000) return;
-                
-                const fields = [
-                    { name: 'Staff', value: logEntry.executor.tag, inline: true },
-                    { name: 'User', value: newMember.user.tag, inline: true },
-                    { name: 'Role', value: removedRole.name, inline: true }
-                ];
-                await sendStaffLog(guild, '📤 Role Removed', 0xFF0000, fields);
-            } catch (error) {}
-        }, 1000);
-    }
-});
-
 client.on('roleCreate', async (role) => {
     const guild = role.guild;
     if (guild.id !== GUILD_ID) return;
     
-    const logKey = `rolecreate-${role.id}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
+    const eventKey = `rolecreate-${role.id}`;
+    if (processedEvents.has(eventKey)) return;
+    processedEvents.add(eventKey);
+    setTimeout(() => processedEvents.delete(eventKey), 10000);
     
     setTimeout(async () => {
         try {
@@ -447,10 +445,10 @@ client.on('roleDelete', async (role) => {
     const guild = role.guild;
     if (guild.id !== GUILD_ID) return;
     
-    const logKey = `roledelete-${role.id}`;
-    if (processedLogs.has(logKey)) return;
-    processedLogs.add(logKey);
-    setTimeout(() => processedLogs.delete(logKey), 5000);
+    const eventKey = `roledelete-${role.id}`;
+    if (processedEvents.has(eventKey)) return;
+    processedEvents.add(eventKey);
+    setTimeout(() => processedEvents.delete(eventKey), 10000);
     
     setTimeout(async () => {
         try {
@@ -505,8 +503,17 @@ client.on('ready', async () => {
     }
 });
 
+// Prevent duplicate auto-mod actions
+const processedMessages = new Set();
+
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
+    
+    // Prevent duplicate processing
+    const msgKey = `${message.author.id}-${message.id}`;
+    if (processedMessages.has(msgKey)) return;
+    processedMessages.add(msgKey);
+    setTimeout(() => processedMessages.delete(msgKey), 10000);
     
     const guild = client.guilds.cache.get(GUILD_ID);
     if (!guild) return;
@@ -562,7 +569,6 @@ client.on('messageCreate', async (message) => {
             if (errorMsg) setTimeout(() => errorMsg.delete().catch(() => {}), 5000);
         }
         
-        // Send to chat-logs
         const chatLogFields = [
             { name: 'User', value: message.author.tag, inline: true },
             { name: 'Violation', value: violation, inline: true },
@@ -573,7 +579,6 @@ client.on('messageCreate', async (message) => {
         ];
         await sendChatLog(guild, '🔇 Auto-Mod Mute', 0xFEE75C, chatLogFields);
         
-        // Send to staff-chat
         const logChannel = guild.channels.cache.find(c => c.name === '₊⚕️╺╸staff-chat');
         if (logChannel) {
             const embed = new EmbedBuilder()
@@ -631,8 +636,16 @@ setInterval(async () => {
     }
 }, 24 * 60 * 60 * 1000);
 
+// Prevent duplicate command interactions
+const processedInteractions = new Set();
+
 client.on('interactionCreate', async (interaction) => {
     if (!interaction.isCommand()) return;
+    
+    const interactionKey = `${interaction.commandName}-${interaction.user.id}-${Date.now()}`;
+    if (processedInteractions.has(interactionKey)) return;
+    processedInteractions.add(interactionKey);
+    setTimeout(() => processedInteractions.delete(interactionKey), 5000);
     
     if (interaction.commandName === 'activitycheck') {
         await interaction.deferReply();
